@@ -12,7 +12,7 @@ import { PyCustomerHubClient } from "../src/client.js";
 import type { EventEnvelope } from "../src/types.js";
 
 const baseUrl = process.env.PYCUSTOMERHUB_API_URL ?? "http://localhost:8080";
-const client = new PyCustomerHubClient({ baseUrl });
+const client = new PyCustomerHubClient({ baseUrl, apiKey: process.env.PYCUSTOMERHUB_API_KEY });
 
 const tenantId = randomUUID();
 const anonymousId = `anon-${randomUUID()}`;

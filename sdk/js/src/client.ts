@@ -2,6 +2,13 @@ import type { EventEnvelope, ProfileView } from "./types.js";
 
 export interface PyCustomerHubClientOptions {
   baseUrl: string;
+  /**
+   * Admin API key. Every non-`/v1/*` route requires
+   * `Authorization: Bearer <key>` (see `PYCUSTOMERHUB_API_KEY(S)`).
+   */
+  apiKey?: string;
+  /** Injected transport for tests or non-global fetch runtimes. */
+  fetch?: typeof fetch;
 }
 
 export class ApiError extends Error {
@@ -16,15 +23,23 @@ export class ApiError extends Error {
 
 export class PyCustomerHubClient {
   private readonly baseUrl: string;
+  private readonly apiKey: string | undefined;
+  private readonly fetchImpl: typeof fetch;
 
   constructor(options: PyCustomerHubClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
+    this.apiKey = options.apiKey;
+    this.fetchImpl = options.fetch ?? fetch;
+  }
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    return this.apiKey ? { ...extra, authorization: `Bearer ${this.apiKey}` } : extra;
   }
 
   async sendEvent(envelope: EventEnvelope): Promise<{ event_id: string }> {
-    const res = await fetch(`${this.baseUrl}/events`, {
+    const res = await this.fetchImpl(`${this.baseUrl}/events`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: this.headers({ "content-type": "application/json" }),
       body: JSON.stringify(envelope),
     });
     if (!res.ok) {
@@ -34,7 +49,9 @@ export class PyCustomerHubClient {
   }
 
   async getProfile(profileId: string): Promise<ProfileView | null> {
-    const res = await fetch(`${this.baseUrl}/profiles/${profileId}`);
+    const res = await this.fetchImpl(`${this.baseUrl}/profiles/${profileId}`, {
+      headers: this.headers(),
+    });
     if (res.status === 404) return null;
     if (!res.ok) {
       throw new ApiError(res.status, `GET /profiles/${profileId} failed: ${await res.text()}`);
@@ -48,7 +65,9 @@ export class PyCustomerHubClient {
     value: string,
   ): Promise<ProfileView | null> {
     const params = new URLSearchParams({ tenant_id: tenantId, namespace, value });
-    const res = await fetch(`${this.baseUrl}/profiles/by-identity?${params}`);
+    const res = await this.fetchImpl(`${this.baseUrl}/profiles/by-identity?${params}`, {
+      headers: this.headers(),
+    });
     if (res.status === 404) return null;
     if (!res.ok) {
       throw new ApiError(res.status, `GET /profiles/by-identity failed: ${await res.text()}`);

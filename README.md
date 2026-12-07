@@ -118,6 +118,15 @@ in context rather than merged into person profiles; unknown client context
 is preserved. All events use seeded `http.*` schemas, so they flow through
 normal schema validation instead of being rejected as unregistered.
 
+Every accepted message is published to Kafka before the API answers. If the
+broker is unreachable the request fails with `500` (after the producer's
+delivery timeout) instead of being acknowledged and lost, so start Redpanda
+before pointing producers at `/v1/*`. Callers with a shorter HTTP timeout than
+the producer's, such as PyTagShield's default 5s or Squid's webhook client,
+see a timeout and retry. A UUID `messageId` becomes the event's `event_id`,
+so those retries land on one event. PyTagShield's `pycustomerhub` destination
+sends this shape directly.
+
 ## Squid webhook source
 
 Squid's signed record webhooks can be delivered directly to
@@ -229,7 +238,7 @@ POST /events or /v1/* → normalize → schema validation → mixin composition 
 - **Ingestion:** `POST /events` accepts event envelopes (schema-validated; failures go to `dead_letter_events`). `/v1/{track,identify,page,screen,group,alias,batch}` accepts the common HTTP tracking shape using write-key authentication, and `/v1/squid` accepts HMAC-signed CRM record webhooks; all paths converge on the same canonical event.
 - **Queries:** `GET /profiles/{id}`, `GET /profiles/by-identity`, `GET /profiles/{id}/events`, `GET /profiles/{id}/identity`.
 - **Manage:** `GET/POST /schemas`, `mixins`, `namespaces`, merge policies, audiences, templates, channels, journeys, and governed `POST /audiences/{id}/activate`.
-- **SDKs:** `sdk/js` and `sdk/python` expose the send-event/read-profile loop plus typed response shapes; `sdk/web` is the browser collection SDK.
+- **SDKs:** `sdk/js` and `sdk/python` expose the send-event/read-profile loop plus typed response shapes; `sdk/web` is the browser collection SDK. When the API runs with key auth, pass the key: `new PyCustomerHubClient({ baseUrl, apiKey })` in JS (sent as `Authorization: Bearer`; a custom `fetch` can be injected for tests or edge runtimes).
 - The `ui/` Next.js viewer uses Server Components/Actions only — no client-side calls to `pch-api`, so no CORS layer is needed.
 
 ## Destination kinds
