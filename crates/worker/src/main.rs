@@ -71,6 +71,9 @@ async fn main() -> anyhow::Result<()> {
             Ok(Outcome::Accepted { profile_id }) => {
                 tracing::info!(event_id = %received.envelope.event_id, %profile_id, "event accepted");
             }
+            Ok(Outcome::Suppressed) => {
+                tracing::info!(event_id = %received.envelope.event_id, "event dropped: identity belongs to an erased person");
+            }
             Ok(Outcome::Rejected { reason }) => {
                 tracing::warn!(event_id = %received.envelope.event_id, %reason, "event rejected to DLQ");
             }

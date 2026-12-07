@@ -1,4 +1,5 @@
 mod auth;
+mod dsr;
 mod error;
 mod http_source;
 mod labels;

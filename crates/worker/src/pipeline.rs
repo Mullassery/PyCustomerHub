@@ -38,8 +38,15 @@ pub enum WorkerError {
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Accepted { profile_id: Uuid },
-    Rejected { reason: String },
+    Accepted {
+        profile_id: Uuid,
+    },
+    Rejected {
+        reason: String,
+    },
+    /// The event carries an identity of an erased person. It is dropped:
+    /// not stored, not dead-lettered, not resolved.
+    Suppressed,
 }
 
 pub struct Pipeline {
@@ -61,6 +68,10 @@ impl Pipeline {
     /// forever. `Err` means an infrastructure failure; the caller should
     /// leave the offset uncommitted so the event is redelivered.
     pub async fn process(&self, envelope: &EventEnvelope) -> Result<Outcome, WorkerError> {
+        if self.carries_erased_identity(envelope).await? {
+            return Ok(Outcome::Suppressed);
+        }
+
         let schema = match self
             .schemas
             .get(&envelope.schema.name, &envelope.schema.version)
@@ -215,6 +226,38 @@ impl Pipeline {
         }
 
         Ok(Outcome::Accepted { profile_id })
+    }
+
+    /// Whether any identity claim matches an erased person (PyDSR erasure).
+    async fn carries_erased_identity(&self, envelope: &EventEnvelope) -> Result<bool, WorkerError> {
+        if envelope.identity.is_empty() {
+            return Ok(false);
+        }
+        let namespaces: Vec<String> = envelope
+            .identity
+            .iter()
+            .map(|c| c.namespace.clone())
+            .collect();
+        let hashes: Vec<String> = envelope
+            .identity
+            .iter()
+            .map(|c| pch_identity::hash_value(&c.namespace, &c.value))
+            .collect();
+        let erased: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM erased_identities
+                WHERE tenant_id = $1
+                  AND (namespace, value_hash) IN (SELECT * FROM UNNEST($2::text[], $3::text[]))
+            )
+            "#,
+        )
+        .bind(envelope.tenant_id.0)
+        .bind(&namespaces)
+        .bind(&hashes)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(erased)
     }
 
     async fn reject(

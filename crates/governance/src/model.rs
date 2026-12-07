@@ -80,6 +80,12 @@ pub enum Reason {
     DestinationCapability {
         action: String,
     },
+    /// A data-subject request restricted this processing: Art. 18
+    /// restriction (`scope = "all"`) or an Art. 21 objection
+    /// (`scope = "direct_marketing"`).
+    ProcessingRestricted {
+        scope: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

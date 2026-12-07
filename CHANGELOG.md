@@ -10,6 +10,13 @@ duplicate.
 ## [Unreleased]
 
 ### Added
+- Data-subject requests from PyDSR: `POST /v1/dsr/tasks` (HMAC-signed
+  `dsr-task.v1`, `PCH_DSR_SECRET`) handles access, portability,
+  rectification, erasure, restriction and objection. Erasure deletes the
+  subject across every table in one transaction and tombstones its identity
+  hashes (`erased_identities`); the worker then drops events carrying them.
+  Restrictions and objections are enforced by the consent gate (new blocked
+  reason `processing_restricted`). Migration `0021_dsr.sql`.
 - Canonical consent (`PCH_CONSENT_MODE=canonical`): `POST
   /profiles/{id}/consent/records` stores the CMP's `consent.v1` records
   (append-only, revision-ordered, 409 on stale). Activations and journey sends

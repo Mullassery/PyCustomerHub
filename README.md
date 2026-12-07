@@ -248,6 +248,32 @@ them under `records`, next to the legacy `current` and `history`.
 - **Audiences** stay analytical: membership is not changed by consent;
   activation and sends are where consent is enforced.
 
+## Data-subject requests
+
+PyCustomerHub carries out its part of GDPR data-subject requests sent by [PyDSR](https://github.com/Mullassery/PyDSR). PyDSR posts a signed `dsr-task.v1` to `POST /v1/dsr/tasks?tenant_id=<uuid>`:
+
+- **Signature:** the `X-DSR-Signature` header carries an HMAC under `PCH_DSR_SECRET`. Signatures older than 5 minutes are rejected.
+- **Authentication:** the route does not use the API key, because it authenticates by that signature. If `PCH_DSR_SECRET` is unset, it answers 503.
+- **Finding the subject:** PyCustomerHub looks the subject up by its identifiers, which it hashes the same way identity resolution does. It also tries the CMP subject id and an explicit `profile_id`.
+- **Answer:** the response is PyDSR's outcome: `done`, `not_found` or `failed`.
+
+| Request | What PyCustomerHub does |
+|---|---|
+| `access`, `portability` | Returns the subject's data as JSON in `data`: profile attributes, identities (namespace and source), events, consent records and events, audiences, journeys, messages and restrictions. |
+| `rectification` | Sets each `"<mixin_key>:<field>"` value, e.g. `"core/person@1.0:first_name": "Ada"`, on the profile and in field provenance. |
+| `erasure` | Deletes all of the subject's data in one transaction. Covers profiles, identities, events, field provenance, consent records and links, audience memberships, journey runs, messages, activation log, export staging and dead-lettered events that carry the identifiers. Then records the identity hashes in `erased_identities`. |
+| `restriction` | Art. 18: adds a processing restriction. The consent gate then blocks every activation and journey send for the profile. |
+| `objection` | Art. 21: restricts the scope `direct_marketing` (the default) or a named action. Blocks email, SMS, push, WhatsApp, personalization, advertising and third-party export. |
+
+After erasure, the worker drops any later event that carries an erased identity. It is neither stored nor dead-lettered, so an SDK retry, a source replay or a Squid webhook cannot recreate the person.
+
+Some data is kept on purpose:
+
+- **Kept:** `identity_audit` stays. It holds only hashes and profile ids, and is the record that a link or merge happened.
+- **Outside the database:** Kafka topic retention and database backups are not covered by the DSR endpoint. They expire under their own retention settings. The worker's tombstone check stops a replayed topic from restoring the person.
+
+Each task is recorded in `dsr_task_log` with the request id, type, outcome and profile count only, never identifiers.
+
 ## Event-triggered journeys
 
 Active journeys can now start from an ingested event type, not only audience

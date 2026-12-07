@@ -17,6 +17,7 @@ use axum::routing::{get, post};
 use axum::Router;
 
 use crate::auth;
+use crate::dsr;
 use crate::http_source;
 use crate::squid_source;
 use crate::state::AppState;
@@ -26,6 +27,7 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(health::healthz))
         .route("/openapi.json", get(crate::openapi::spec))
         .route("/v1/squid", post(squid_source::webhook))
+        .route("/v1/dsr/tasks", post(dsr::task))
         .route("/v1/track", post(http_source::track))
         .route("/v1/identify", post(http_source::identify))
         .route("/v1/page", post(http_source::page))

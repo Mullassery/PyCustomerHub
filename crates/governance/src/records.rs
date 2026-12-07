@@ -39,6 +39,31 @@ impl ConsentMode {
 
 /// The pyconsent purpose an action needs in canonical mode. `None` means the
 /// canonical taxonomy has no purpose for it; the legacy check then applies.
+/// Actions an Art. 21(2) objection to direct marketing stops, including
+/// profiling for it.
+pub fn is_direct_marketing_action(action: &str) -> bool {
+    matches!(
+        action,
+        "EMAIL_MARKETING"
+            | "SMS_MARKETING"
+            | "PUSH_MARKETING"
+            | "WHATSAPP_MARKETING"
+            | "PERSONALIZATION"
+            | "ADVERTISING"
+            | "CROSS_SITE_TARGETING"
+            | "THIRD_PARTY_EXPORT"
+    )
+}
+
+/// Which restriction scopes block `action`.
+pub fn restriction_blocks(scope: &str, action: &str) -> bool {
+    match scope {
+        "all" => true,
+        "direct_marketing" => is_direct_marketing_action(action),
+        other => other == action,
+    }
+}
+
 pub fn canonical_purpose_for_action(action: &str) -> Option<&'static str> {
     match action {
         "EMAIL_MARKETING" => Some("marketing_email"),
@@ -305,6 +330,21 @@ impl PgGovernanceRepo {
         action: &str,
         vendor: Option<&str>,
     ) -> Result<Vec<Reason>, GovernanceError> {
+        let scopes: Vec<String> = sqlx::query_scalar(
+            "SELECT scope FROM processing_restrictions WHERE tenant_id = $1 AND profile_id = $2 ORDER BY scope",
+        )
+        .bind(tenant_id)
+        .bind(profile_id)
+        .fetch_all(self.pool())
+        .await?;
+        let restricted: Vec<Reason> = scopes
+            .into_iter()
+            .filter(|scope| restriction_blocks(scope, action))
+            .map(|scope| Reason::ProcessingRestricted { scope })
+            .collect();
+        if !restricted.is_empty() {
+            return Ok(restricted);
+        }
         let mode = ConsentMode::from_env();
         let records = match mode {
             ConsentMode::Canonical => self.latest_consent_records(tenant_id, profile_id).await?,
@@ -350,6 +390,15 @@ mod tests {
 
     fn now() -> DateTime<Utc> {
         "2026-06-01T00:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn restriction_scopes() {
+        assert!(restriction_blocks("all", "ANALYTICS"));
+        assert!(restriction_blocks("direct_marketing", "EMAIL_MARKETING"));
+        assert!(restriction_blocks("direct_marketing", "PERSONALIZATION"));
+        assert!(!restriction_blocks("direct_marketing", "ANALYTICS"));
+        assert!(restriction_blocks("ADVERTISING", "ADVERTISING"));
     }
 
     #[test]
