@@ -1250,6 +1250,7 @@ dependencies = [
  "chrono",
  "pch-audiences",
  "pch-channels",
+ "pch-governance",
  "pch-profile",
  "pch-templates",
  "serde",

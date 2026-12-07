@@ -20,6 +20,8 @@ pub enum JourneyError {
     Template(#[from] pch_templates::TemplateError),
     #[error(transparent)]
     Channel(#[from] pch_channels::ChannelRepoError),
+    #[error("consent check failed: {0}")]
+    Consent(String),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }

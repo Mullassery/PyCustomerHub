@@ -262,6 +262,12 @@ fn paths() -> Value {
             "Split a profile",
         ),
         (
+            "/profiles/{id}/consent/records",
+            "put_consent_record",
+            "governance",
+            "Store a consent.v1 record from the CMP",
+        ),
+        (
             "/audiences/{id}/activate",
             "activate_audience",
             "activation",

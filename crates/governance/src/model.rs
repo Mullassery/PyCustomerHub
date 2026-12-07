@@ -65,6 +65,18 @@ pub enum Reason {
     ConsentMissing {
         purpose: String,
     },
+    /// Canonical mode: the consent record denies the purpose or vendor, or
+    /// was withdrawn. `reason` is pyconsent's reason code.
+    ConsentDenied {
+        purpose: String,
+        reason: String,
+    },
+    /// Canonical mode: no usable decision (no record, not collected,
+    /// expired, invalidated, ...). Unknown consent is not permission.
+    ConsentUnknown {
+        purpose: String,
+        reason: String,
+    },
     DestinationCapability {
         action: String,
     },

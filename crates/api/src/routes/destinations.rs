@@ -12,7 +12,7 @@ use pch_connectors::{
     DestinationConnector, DestinationRepo, ExportRow, PyReverseEtlExportRepo, HUBSPOT_KIND,
     KLAVIYO_KIND, PYREVERSEETL_KIND, WEBHOOK_KIND,
 };
-use pch_governance::{consent_purpose_for_action, ConsentRepo, PolicyRepo, Reason};
+use pch_governance::{PolicyRepo, Reason};
 use pch_profile::ProfileRepo;
 
 use crate::error::ApiError;
@@ -113,7 +113,9 @@ pub async fn activate_audience(
     };
 
     let members = state.audiences.get_members(audience_id).await?;
-    let consent_purpose = consent_purpose_for_action(&req.action);
+    // Optional `vendor` in the destination config is checked against the
+    // consent record's vendors in canonical mode.
+    let consent_vendor = destination.config.get("vendor").and_then(|v| v.as_str());
 
     let mut sent = 0usize;
     let mut failed = 0usize;
@@ -147,19 +149,14 @@ pub async fn activate_audience(
                 .await?,
         );
 
-        if let Some(purpose) = consent_purpose {
-            let has_consent = state
+        // Checked per member at send time, so a withdrawal recorded since
+        // the audience was built blocks this activation.
+        reasons.extend(
+            state
                 .governance
-                .get_current(req.tenant_id, profile.id, purpose)
-                .await?
-                .map(|s| s.granted)
-                .unwrap_or(false);
-            if !has_consent {
-                reasons.push(Reason::ConsentMissing {
-                    purpose: purpose.to_string(),
-                });
-            }
-        }
+                .consent_gate(req.tenant_id, profile.id, &req.action, consent_vendor)
+                .await?,
+        );
 
         if !reasons.is_empty() {
             let detail = serde_json::to_string(&reasons).ok();
@@ -295,7 +292,9 @@ pub async fn activate_audience_via_reverse_etl(
         .map(str::to_string);
 
     let members = state.audiences.get_members(audience_id).await?;
-    let consent_purpose = consent_purpose_for_action(&req.action);
+    // Optional `vendor` in the destination config is checked against the
+    // consent record's vendors in canonical mode.
+    let consent_vendor = destination.config.get("vendor").and_then(|v| v.as_str());
 
     let mut export_rows = Vec::new();
     let mut blocked = Vec::new();
@@ -317,19 +316,14 @@ pub async fn activate_audience_via_reverse_etl(
             });
         }
 
-        if let Some(purpose) = consent_purpose {
-            let has_consent = state
+        // Checked per member at send time, so a withdrawal recorded since
+        // the audience was built blocks this activation.
+        reasons.extend(
+            state
                 .governance
-                .get_current(req.tenant_id, profile.id, purpose)
-                .await?
-                .map(|s| s.granted)
-                .unwrap_or(false);
-            if !has_consent {
-                reasons.push(Reason::ConsentMissing {
-                    purpose: purpose.to_string(),
-                });
-            }
-        }
+                .consent_gate(req.tenant_id, profile.id, &req.action, consent_vendor)
+                .await?,
+        );
 
         if !reasons.is_empty() {
             let detail = serde_json::to_string(&reasons).ok();

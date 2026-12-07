@@ -10,6 +10,12 @@ use crate::model::{ConsentEvent, ConsentState, Effect, Policy, Reason};
 pub enum GovernanceError {
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+    #[error("invalid consent.v1 record: {0}")]
+    InvalidRecord(String),
+    #[error("stale consent revision; revision {held} or newer is already held")]
+    StaleRecord { held: i64 },
+    #[error("consent subject is linked to another profile")]
+    SubjectLinkedElsewhere,
 }
 
 #[async_trait]
@@ -78,6 +84,10 @@ pub struct PgGovernanceRepo {
 impl PgGovernanceRepo {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    pub(crate) fn pool(&self) -> &PgPool {
+        &self.pool
     }
 }
 

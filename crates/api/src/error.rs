@@ -116,6 +116,8 @@ impl From<pch_governance::GovernanceError> for ApiError {
         use pch_governance::GovernanceError::*;
         match e {
             Db(_) => ApiError::Internal(e.to_string()),
+            InvalidRecord(_) => ApiError::BadRequest(e.to_string()),
+            StaleRecord { .. } | SubjectLinkedElsewhere => ApiError::Conflict(e.to_string()),
         }
     }
 }
@@ -146,9 +148,8 @@ impl From<pch_journeys::JourneyError> for ApiError {
         match e {
             NotFound(_) | RunNotFound(_) | ProfileNotFound(_) => ApiError::NotFound(e.to_string()),
             UnknownNode(_) => ApiError::BadRequest(e.to_string()),
-            Corrupt(_) | Audience(_) | Profile(_) | Template(_) | Channel(_) | Db(_) => {
-                ApiError::Internal(e.to_string())
-            }
+            Corrupt(_) | Audience(_) | Profile(_) | Template(_) | Channel(_) | Consent(_)
+            | Db(_) => ApiError::Internal(e.to_string()),
         }
     }
 }

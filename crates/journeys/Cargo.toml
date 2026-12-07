@@ -10,6 +10,7 @@ pch-audiences.workspace = true
 pch-channels.workspace = true
 pch-templates.workspace = true
 pch-profile.workspace = true
+pch-governance.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

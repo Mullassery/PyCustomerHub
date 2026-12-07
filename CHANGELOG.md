@@ -10,6 +10,20 @@ duplicate.
 ## [Unreleased]
 
 ### Added
+- Canonical consent (`PCH_CONSENT_MODE=canonical`): `POST
+  /profiles/{id}/consent/records` stores the CMP's `consent.v1` records
+  (append-only, revision-ordered, 409 on stale). Activations and journey sends
+  check purpose and destination vendor against the latest record of every
+  linked CMP subject (most restrictive wins), using the Rust port of
+  pyconsent's `evaluate` (tested against its conformance vectors). New blocked
+  reasons `consent_denied` / `consent_unknown`.
+- Identity merges move CMP subjects to the surviving profile, so consent is
+  never widened by a merge.
+
+### Changed
+- Journey email/SMS/push/WhatsApp sends now pass the same consent gate as
+  audience activation (previously journeys sent without a consent check). A
+  blocked send is recorded as `suppressed` with `detail: consent: ...`.
 - OpenAPI 3.1 discovery document at `GET /openapi.json` for the HTTP surface.
 
 - HTTP tracking-source compatibility: `/v1/track`, `/v1/identify`,

@@ -92,6 +92,51 @@ pub async fn record_consent(
 pub struct ConsentView {
     pub current: Vec<ConsentState>,
     pub history: Vec<ConsentEvent>,
+    /// Canonical `consent.v1` records of every CMP subject linked to the
+    /// profile, all revisions, oldest first.
+    pub records: Vec<pch_governance::StoredRecord>,
+}
+
+#[derive(Deserialize)]
+pub struct ConsentRecordRequest {
+    pub tenant_id: Uuid,
+    pub record: serde_json::Value,
+}
+
+#[derive(Serialize)]
+pub struct ConsentRecordResponse {
+    pub result: pch_governance::RecordWrite,
+    pub consent_revision: i64,
+}
+
+/// `POST /profiles/{id}/consent/records` — store a `consent.v1` record from
+/// the CMP for this profile. 201 when applied, 200 for an identical resend,
+/// 409 for an older or conflicting revision (or a subject already linked to
+/// another profile), 400 for an invalid record.
+pub async fn put_consent_record(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ConsentRecordRequest>,
+) -> Result<(StatusCode, Json<ConsentRecordResponse>), ApiError> {
+    if state.profiles.get(id).await?.is_none() {
+        return Err(ApiError::NotFound(format!("profile {id} not found")));
+    }
+    let (result, consent_revision) = state
+        .governance
+        .put_consent_record(req.tenant_id, id, &req.record)
+        .await?;
+    let status = match result {
+        pch_governance::RecordWrite::Applied => StatusCode::CREATED,
+        pch_governance::RecordWrite::Duplicate => StatusCode::OK,
+    };
+    tracing::info!(revision = consent_revision, result = ?result, "consent record stored");
+    Ok((
+        status,
+        Json(ConsentRecordResponse {
+            result,
+            consent_revision,
+        }),
+    ))
 }
 
 pub async fn get_profile_consent(
@@ -101,7 +146,15 @@ pub async fn get_profile_consent(
 ) -> Result<Json<ConsentView>, ApiError> {
     let current = state.governance.get_all_current(q.tenant_id, id).await?;
     let history = state.governance.get_history(q.tenant_id, id).await?;
-    Ok(Json(ConsentView { current, history }))
+    let records = state
+        .governance
+        .consent_record_history(q.tenant_id, id)
+        .await?;
+    Ok(Json(ConsentView {
+        current,
+        history,
+        records,
+    }))
 }
 
 #[derive(Deserialize)]

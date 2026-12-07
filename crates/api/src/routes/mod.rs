@@ -60,6 +60,10 @@ pub fn router(state: AppState) -> Router {
             get(governance::get_profile_consent),
         )
         .route(
+            "/profiles/:id/consent/records",
+            post(governance::put_consent_record),
+        )
+        .route(
             "/profiles/:id/journeys",
             get(journeys::get_profile_journeys),
         )

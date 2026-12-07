@@ -191,6 +191,63 @@ PyCustomerHub has one canonical event model and two integration directions:
 - **Shared delivery:** retries, backoff, and rate limiting live outside individual adapters, so new connectors inherit the same behavior automatically.
 - **Extension path:** a new source only has to translate its payload into `EventEnvelope`; a new destination only has to build one request and report one result.
 
+## Consent
+
+The CMP decides consent. PyCustomerHub keeps each profile's consent history and
+checks it at the moment of use: per profile, at every audience activation and
+every journey send. A withdrawal recorded after an audience was built, or after
+a journey started, blocks the next send.
+
+`PCH_CONSENT_MODE` selects how:
+
+| Mode | Consent source | Rule |
+| --- | --- | --- |
+| `legacy` (default) | `POST /consent` events (`purpose`, `granted`) | A consent-gated action needs a current `granted` event for its purpose (`email`, `sms`, `push`, `whatsapp`, `personalization`, `advertising`) |
+| `canonical` | `consent.v1` records from the CMP (the stack's shared contract, from pyconsent) | Actions are checked by purpose **and** destination vendor against the latest record of every CMP subject linked to the profile. All must permit it. No record, `not_collected`, expired or invalidated is not permission |
+
+Store a record (canonical mode):
+
+```bash
+curl -X POST localhost:8080/profiles/$PROFILE/consent/records \
+  -H 'content-type: application/json' \
+  -d '{"tenant_id": "...", "record": { "schema": "consent.v1", "subject_id": "cmp-sub-1", "consent_revision": 4, ... }}'
+```
+
+| Response | When |
+| --- | --- |
+| `201 applied` | First record for the subject, or a higher `consent_revision` |
+| `200 duplicate` | Same revision, same content |
+| `409` | Older revision, same revision with other content, or a subject already linked to another profile |
+| `400` | Not a valid `consent.v1` record |
+
+Records are append-only (`consent_records`); `GET /profiles/{id}/consent` returns
+them under `records`, next to the legacy `current` and `history`.
+
+| Action | Canonical purpose |
+| --- | --- |
+| `EMAIL_MARKETING` | `marketing_email` |
+| `PERSONALIZATION` | `personalization` |
+| `ADVERTISING`, `CROSS_SITE_TARGETING` | `advertising` |
+| `THIRD_PARTY_EXPORT` | `sale_sharing` |
+| `ANALYTICS` | `analytics` |
+| `SMS_MARKETING`, `PUSH_MARKETING`, `WHATSAPP_MARKETING` | none in the taxonomy: the legacy purpose check applies, and a withdrawn record blocks them |
+
+- **Vendor.** Set `"vendor": "meta"` in a destination's (or journey channel's)
+  config to require that vendor's consent in the record.
+- **Blocked reasons.** `consent_denied` and `consent_unknown`, each with
+  pyconsent's reason code (`purpose_denied`, `vendor_denied`, `withdrawn`,
+  `no_record`, ...), appear in the activation response, `activation_log` and
+  journey `messages_sent` (`suppressed`, `detail: consent: ...`).
+- **Identity merges.** A merge moves the merged profile's CMP subjects to the
+  surviving profile. That profile is then checked against every subject's
+  record, so the most restrictive decision wins and a merge never widens
+  consent. In legacy mode, consent events stay with their original profile.
+- **Journeys.** An email/SMS/push/WhatsApp channel (or a channel config with
+  `"action"`) is gated like an activation in both modes. Sends on other channel
+  kinds, such as an internal webhook, are not consent-gated.
+- **Audiences** stay analytical: membership is not changed by consent;
+  activation and sends are where consent is enforced.
+
 ## Event-triggered journeys
 
 Active journeys can now start from an ingested event type, not only audience

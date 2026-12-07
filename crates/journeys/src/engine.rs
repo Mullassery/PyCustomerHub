@@ -148,6 +148,49 @@ impl Engine {
         let rendered = pch_templates::render(&template, &profile.mixins);
         let channel = self.channels.get(run.tenant_id, channel_id).await?;
 
+        let consent_reasons = match channel_action(&channel.kind, &channel.config) {
+            Some(action) => {
+                let vendor = channel.config.get("vendor").and_then(|v| v.as_str());
+                pch_governance::PgGovernanceRepo::new(self.pool.clone())
+                    .consent_gate(run.tenant_id, run.profile_id, &action, vendor)
+                    .await
+                    .map_err(|e| JourneyError::Consent(e.to_string()))?
+            }
+            None => Vec::new(),
+        };
+        if !consent_reasons.is_empty() {
+            let detail = format!(
+                "consent: {}",
+                serde_json::to_string(&consent_reasons).unwrap_or_default()
+            );
+            sqlx::query(
+                r#"
+                INSERT INTO messages_sent (id, tenant_id, run_id, node_id, channel_id, profile_id, subject, body, status, detail, created_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'suppressed', $9, now())
+                ON CONFLICT (run_id, node_id) DO NOTHING
+                "#,
+            )
+            .bind(Uuid::new_v4())
+            .bind(run.tenant_id)
+            .bind(run.id)
+            .bind(node_id)
+            .bind(channel_id)
+            .bind(run.profile_id)
+            .bind(&rendered.subject)
+            .bind(&rendered.body)
+            .bind(&detail)
+            .execute(&self.pool)
+            .await?;
+            self.log_event(
+                run.id,
+                node_id,
+                RunEventKind::ActionSuppressed,
+                Some(detail),
+            )
+            .await?;
+            return Ok(());
+        }
+
         if self
             .is_suppressed(run.tenant_id, run.profile_id, channel_id)
             .await?
@@ -324,5 +367,45 @@ impl Engine {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+}
+
+/// The governance action a channel send counts as: the channel config's
+/// `action` when set, otherwise inferred from the channel kind. `None` means
+/// the send is not consent-gated (for example an internal webhook).
+pub fn channel_action(kind: &str, config: &serde_json::Value) -> Option<String> {
+    if let Some(action) = config.get("action").and_then(|v| v.as_str()) {
+        return Some(action.to_string());
+    }
+    let action = match kind {
+        "email" => "EMAIL_MARKETING",
+        "sms" => "SMS_MARKETING",
+        "push" => "PUSH_MARKETING",
+        "whatsapp" => "WHATSAPP_MARKETING",
+        _ => return None,
+    };
+    Some(action.to_string())
+}
+
+#[cfg(test)]
+mod channel_action_tests {
+    use super::channel_action;
+    use serde_json::json;
+
+    #[test]
+    fn kind_and_config_map_to_actions() {
+        assert_eq!(
+            channel_action("email", &json!({})).as_deref(),
+            Some("EMAIL_MARKETING")
+        );
+        assert_eq!(
+            channel_action("sms", &json!({})).as_deref(),
+            Some("SMS_MARKETING")
+        );
+        assert_eq!(channel_action("webhook", &json!({})), None);
+        assert_eq!(
+            channel_action("webhook", &json!({"action": "PERSONALIZATION"})).as_deref(),
+            Some("PERSONALIZATION")
+        );
     }
 }

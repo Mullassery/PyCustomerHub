@@ -116,6 +116,18 @@ async fn merge_one(
     .execute(&mut *conn)
     .await?;
 
+    // Consent follows the identity: the surviving profile is checked against
+    // every merged subject's latest consent.v1 record (most restrictive wins),
+    // so a merge cannot widen what either side consented to.
+    sqlx::query(
+        "UPDATE consent_subjects SET profile_id = $1, linked_at = now() WHERE tenant_id = $2 AND profile_id = $3",
+    )
+    .bind(into)
+    .bind(tenant_id)
+    .bind(from)
+    .execute(&mut *conn)
+    .await?;
+
     sqlx::query(
         r#"
         INSERT INTO identity_audit (id, tenant_id, kind, namespace, value_hash, profile_id, previous_profile_id, source, created_at)
