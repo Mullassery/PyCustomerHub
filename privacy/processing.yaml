@@ -1,0 +1,60 @@
+# Processing declaration (PyPrivacyCore format).
+#
+# This states what the software does with personal data as shipped. Values
+# starting with TODO are decisions for whoever deploys it: the controller, the
+# legitimate interests assessment, processors and transfer mechanisms. CI runs
+# `pyprivacycore validate privacy/`, which reports each TODO as a warning. A
+# deployment copies this file, fills the TODOs, defines the named retention
+# policies and runs `pyprivacycore validate --deployment`. A clean run means
+# the declaration is complete, not that the processing is lawful.
+
+processing_activities:
+  - id: pch_profile_unification
+    repository: PyCustomerHub
+    controller: "TODO(controller): who deploys PyCustomerHub"
+    description: >-
+      Collects events, resolves identities and projects one profile per person,
+      with field-level provenance. Identifiers are stored as hashes for
+      matching. Data-subject requests arrive from PyDSR (POST /v1/dsr/tasks).
+    data_categories: [direct_identifier, online_identifier, contact, behavioural, transactional, consent]
+    data_subject_categories: [customers, prospects, website_visitors]
+    purposes: [customer_service, personalization, analytics]
+    legal_basis:
+      type: legitimate_interests
+      assessment_reference: "TODO(controller): legitimate interests assessment"
+    sources: [PyTagShield, Squid-CRM, client SDKs, tracking API]
+    destinations: [PyReverseETL]
+    processors:
+      - {name: "TODO(controller): hosting provider", dpa_reference: "TODO(controller)"}
+    retention: {policy: pch_profiles}
+    international_transfers: {possible: false}
+    profiling: {enabled: true, automated_decision: false}
+    security:
+      pseudonymization: identity hashes for matching
+      access_control: tenant API keys
+
+  - id: pch_activation_and_journeys
+    repository: PyCustomerHub
+    controller: "TODO(controller): who deploys PyCustomerHub"
+    description: >-
+      Audiences and journeys send profiles to destinations. Every send passes
+      the governance policy and the consent gate (the most restrictive
+      consent.v1 record across merged subjects); restricted or objecting
+      profiles are blocked.
+    data_categories: [direct_identifier, online_identifier, inferred]
+    data_subject_categories: [customers, prospects]
+    purposes: [advertising, marketing_email, personalization]
+    legal_basis: {type: consent}
+    sources: [PyCustomerHub profiles]
+    destinations: [webhooks, HubSpot, Klaviyo, PyReverseETL]
+    recipients: [HubSpot, Klaviyo]
+    processors:
+      - {name: "TODO(controller): hosting provider", dpa_reference: "TODO(controller)"}
+    retention: {policy: pch_activation_logs}
+    international_transfers:
+      possible: true
+      destination: "TODO(controller): depends on the destinations configured"
+      mechanism: "TODO(controller)"
+    profiling: {enabled: true, automated_decision: false}
+    security:
+      access_control: tenant API keys and destination policies
