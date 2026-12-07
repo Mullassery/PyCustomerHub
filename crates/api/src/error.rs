@@ -22,7 +22,15 @@ impl IntoResponse for ApiError {
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m),
             ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m),
-            ApiError::ServiceUnavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, m),
+            ApiError::ServiceUnavailable(m) => {
+                let body = Json(json!({ "error": m }));
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [("retry-after", "5")],
+                    body,
+                )
+                    .into_response();
+            }
             ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m),
         };
         (status, Json(json!({ "error": message }))).into_response()
@@ -153,6 +161,12 @@ impl From<sqlx::Error> for ApiError {
 
 impl From<pch_events::EventsError> for ApiError {
     fn from(e: pch_events::EventsError) -> Self {
-        ApiError::Internal(e.to_string())
+        // No broker or a Kafka timeout: the event was not accepted and the
+        // sender should retry (503 + Retry-After), rather than a generic 500.
+        if e.is_unavailable() {
+            ApiError::ServiceUnavailable(e.to_string())
+        } else {
+            ApiError::Internal(e.to_string())
+        }
     }
 }

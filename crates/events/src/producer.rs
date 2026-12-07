@@ -1,26 +1,88 @@
+use rdkafka::client::ClientContext;
 use rdkafka::config::ClientConfig;
 use rdkafka::producer::{FutureProducer, FutureRecord};
+use rdkafka::statistics::Statistics;
 use rdkafka::util::Timeout;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use pch_core::EventEnvelope;
 
 use crate::error::EventsError;
 
+// 0 = unknown (no statistics yet), the AtomicU8 default.
+const BROKERS_UP: u8 = 1;
+const BROKERS_DOWN: u8 = 2;
+
+/// Tracks whether librdkafka currently has a connection to any broker,
+/// from the statistics it emits every second.
+///
+/// Without this, a publish with no reachable broker waits out the full
+/// delivery timeout and surfaces as a generic 500, so HTTP senders with a
+/// shorter timeout (PyTagShield, Squid webhooks) see a hang and retry into
+/// it. With it, `publish` fails immediately with
+/// [`EventsError::BrokerUnavailable`] while no broker is up.
+#[derive(Clone, Default)]
+pub struct BrokerHealth(Arc<AtomicU8>);
+
+impl BrokerHealth {
+    /// `false` only once statistics have reported that no broker is up.
+    /// Before the first report the state is unknown and publishes proceed.
+    pub fn is_available(&self) -> bool {
+        self.0.load(Ordering::Relaxed) != BROKERS_DOWN
+    }
+
+    fn record(&self, statistics: &Statistics) {
+        self.record_states(statistics.brokers.values().map(|b| b.state.as_str()));
+    }
+
+    fn record_states<'a>(&self, mut states: impl Iterator<Item = &'a str>) {
+        let up = states.any(|state| state == "UP");
+        self.0.store(
+            if up { BROKERS_UP } else { BROKERS_DOWN },
+            Ordering::Relaxed,
+        );
+    }
+}
+
+#[derive(Clone, Default)]
+struct HealthContext {
+    health: BrokerHealth,
+}
+
+impl ClientContext for HealthContext {
+    fn stats(&self, statistics: Statistics) {
+        self.health.record(&statistics);
+    }
+}
+
 pub struct EventProducer {
-    producer: FutureProducer,
+    producer: FutureProducer<HealthContext>,
+    health: BrokerHealth,
 }
 
 impl EventProducer {
     pub fn new(brokers: &str) -> Result<Self, EventsError> {
+        let context = HealthContext::default();
+        let health = context.health.clone();
         let producer = ClientConfig::new()
             .set("bootstrap.servers", brokers)
             .set("message.timeout.ms", "5000")
-            .create()?;
-        Ok(Self { producer })
+            .set("statistics.interval.ms", "1000")
+            .create_with_context(context)?;
+        Ok(Self { producer, health })
+    }
+
+    /// Whether a broker is reachable, as last reported by librdkafka.
+    pub fn broker_health(&self) -> BrokerHealth {
+        self.health.clone()
     }
 
     pub async fn publish(&self, topic: &str, envelope: &EventEnvelope) -> Result<(), EventsError> {
+        if !self.health.is_available() {
+            return Err(EventsError::BrokerUnavailable);
+        }
         let payload = serde_json::to_vec(envelope)?;
         let key = partition_key(envelope);
 
@@ -120,5 +182,20 @@ mod tests {
             partition_key(&e),
             format!("{}:anonymous_id:a1", e.tenant_id)
         );
+    }
+
+    #[test]
+    fn broker_health_is_unknown_then_tracks_statistics() {
+        let health = BrokerHealth::default();
+        assert!(
+            health.is_available(),
+            "unknown state must not block publishes"
+        );
+        health.record_states(["DOWN", "CONNECT"].into_iter());
+        assert!(!health.is_available());
+        health.record_states(["DOWN", "UP"].into_iter());
+        assert!(health.is_available());
+        health.record_states(std::iter::empty());
+        assert!(!health.is_available());
     }
 }

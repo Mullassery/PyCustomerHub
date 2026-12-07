@@ -118,12 +118,14 @@ in context rather than merged into person profiles; unknown client context
 is preserved. All events use seeded `http.*` schemas, so they flow through
 normal schema validation instead of being rejected as unregistered.
 
-Every accepted message is published to Kafka before the API answers. If the
-broker is unreachable the request fails with `500` (after the producer's
-delivery timeout) instead of being acknowledged and lost, so start Redpanda
-before pointing producers at `/v1/*`. Callers with a shorter HTTP timeout than
-the producer's, such as PyTagShield's default 5s or Squid's webhook client,
-see a timeout and retry. A UUID `messageId` becomes the event's `event_id`,
+Every accepted message is published to Kafka before the API answers, so an
+event is never acknowledged and then lost. While no broker is reachable, every
+ingest route (`/events`, `/v1/*`, `/v1/squid`) answers `503` with
+`Retry-After: 5` immediately: the producer reads librdkafka's once-a-second
+broker statistics and stops publishing while no broker is up. Only the first
+second after startup, before any statistics, waits out the 5 s delivery timeout
+(and then also answers `503`). Senders retry on 503: PyTagShield's delivery
+queue and Squid's webhook retries both do. A UUID `messageId` becomes the event's `event_id`,
 so those retries land on one event. PyTagShield's `pycustomerhub` destination
 sends this shape directly.
 
