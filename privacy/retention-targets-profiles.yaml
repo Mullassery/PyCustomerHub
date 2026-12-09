@@ -1,0 +1,27 @@
+# What PyCustomerHub can clean up under the pch_profiles retention policy
+# (PyPrivacyCore retention-targets.v1). The deployment's retention file sets
+# the periods;
+#   pyprivacycore retention-plan privacy/retention-targets-profiles.yaml --retention <file> \
+#     | api retention
+# applies them (crates/api/src/retention.rs, which checks this list).
+# Profiles themselves are not a target: they are kept while the person is a
+# customer and removed by erasure.
+schema: retention-targets.v1
+repository: PyCustomerHub
+activity: pch_profile_unification
+policy: pch_profiles
+targets:
+  - id: events
+    description: >-
+      The event store (identity, context and payload of each accepted event).
+      Profiles keep their merged attributes; history before the cutoff goes.
+    data_category: behavioural
+    purpose: personalization
+    clock: events.occurred_at
+    actions: [DELETE]
+  - id: dead_letter_events
+    description: Events that failed schema validation, with their raw payload.
+    data_category: behavioural
+    purpose: personalization
+    clock: dead_letter_events.created_at
+    actions: [DELETE]

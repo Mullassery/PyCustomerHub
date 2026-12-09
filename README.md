@@ -274,6 +274,34 @@ Some data is kept on purpose:
 
 Each task is recorded in `dsr_task_log` with the request id, type, outcome and profile count only, never identifiers.
 
+## Retention
+
+How long PyCustomerHub keeps history is the deployment's decision; PyCustomerHub applies it.
+Two files list what it can clean up, one per retention policy in the
+[privacy declaration](privacy/processing.yaml):
+
+- [`retention-targets-profiles.yaml`](privacy/retention-targets-profiles.yaml) (`pch_profiles`)
+- [`retention-targets-activation.yaml`](privacy/retention-targets-activation.yaml) (`pch_activation_logs`)
+
+[PyPrivacyCore](https://github.com/Mullassery/PyPrivacyCore) turns the
+deployment's policy into a plan, and the API binary applies it:
+
+```bash
+pyprivacycore retention-plan privacy/retention-targets-profiles.yaml --retention retention.yaml | api retention
+pyprivacycore retention-plan privacy/retention-targets-activation.yaml --retention retention.yaml | api retention --dry-run
+```
+
+| Policy | Targets (deleted at or before the cutoff) |
+|---|---|
+| `pch_profiles` | `events` (by `occurred_at`), `dead_letter_events` |
+| `pch_activation_logs` | `activation_log`, `messages_sent`, `journey_run_events`, `audience_membership_events`, `pyreverseetl_export_staging` (by `created_at`) |
+
+- **Profiles are not a target.** They are kept while the person is a customer and removed by erasure.
+  Deleting old events does not change a profile's merged attributes.
+- **Gaps.** A `REVIEW` item (no matching rule) changes nothing.
+- **Evidence.** Each applied item is logged in `retention_runs` (migration `0022`) with target, rule, cutoff and row count.
+- **Scheduling.** Run it from cron; PyCustomerHub does not schedule it.
+
 ## Event-triggered journeys
 
 Active journeys can now start from an ingested event type, not only audience

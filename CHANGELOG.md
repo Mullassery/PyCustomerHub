@@ -10,6 +10,10 @@ duplicate.
 ## [Unreleased]
 
 ### Added
+- `api retention [--dry-run]`: applies a PyPrivacyCore `retention-plan.v1` to the event store,
+  dead-lettered events, activation and journey logs, sent messages, membership events and
+  PyReverseETL staging, logging counts in `retention_runs` (migration `0022`). Targets are declared in
+  `privacy/retention-targets-*.yaml`. Logs from the `api` binary now go to stderr.
 - Data-subject requests from PyDSR: `POST /v1/dsr/tasks` (HMAC-signed
   `dsr-task.v1`, `PCH_DSR_SECRET`) handles access, portability,
   rectification, erasure, restriction and objection. Erasure deletes the

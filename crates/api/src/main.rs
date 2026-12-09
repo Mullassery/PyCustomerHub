@@ -4,6 +4,7 @@ mod error;
 mod http_source;
 mod labels;
 mod openapi;
+mod retention;
 mod routes;
 mod squid_source;
 mod state;
@@ -29,7 +30,11 @@ use state::AppState;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt::init();
+    // `api retention` prints its report on stdout; logs go to stderr.
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_writer(std::io::stderr)
+        .init();
 
     let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgres://pycustomerhub:pycustomerhub@localhost:5432/pycustomerhub".into()
@@ -46,6 +51,11 @@ async fn main() -> anyhow::Result<()> {
         .await?;
 
     sqlx::migrate!("../../migrations").run(&pool).await?;
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("retention") {
+        return retention::run(&pool, &args[1..]).await;
+    }
 
     let mixins = Arc::new(PgMixinRepo::new(pool.clone()));
     mixins.seed_standard_library().await?;

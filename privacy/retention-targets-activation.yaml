@@ -1,0 +1,41 @@
+# What PyCustomerHub can clean up under the pch_activation_logs retention
+# policy (PyPrivacyCore retention-targets.v1). The deployment's retention
+# file sets the periods;
+#   pyprivacycore retention-plan privacy/retention-targets-activation.yaml --retention <file> \
+#     | api retention
+# applies them (crates/api/src/retention.rs, which checks this list).
+schema: retention-targets.v1
+repository: PyCustomerHub
+activity: pch_activation_and_journeys
+policy: pch_activation_logs
+targets:
+  - id: activation_log
+    description: One row per profile sent, failed or blocked per destination.
+    data_category: online_identifier
+    purpose: advertising
+    clock: activation_log.created_at
+    actions: [DELETE]
+  - id: messages_sent
+    description: Journey messages with their rendered subject and body.
+    data_category: direct_identifier
+    purpose: marketing_email
+    clock: messages_sent.created_at
+    actions: [DELETE]
+  - id: journey_run_events
+    description: Steps of each journey run.
+    data_category: inferred
+    purpose: marketing_email
+    clock: journey_run_events.created_at
+    actions: [DELETE]
+  - id: audience_membership_events
+    description: Audience entries and exits per profile.
+    data_category: inferred
+    purpose: advertising
+    clock: audience_membership_events.created_at
+    actions: [DELETE]
+  - id: pyreverseetl_export_staging
+    description: Email, names and phone staged for PyReverseETL exports.
+    data_category: direct_identifier
+    purpose: advertising
+    clock: pyreverseetl_export_staging.created_at
+    actions: [DELETE]

@@ -16,6 +16,9 @@ processing_activities:
       Collects events, resolves identities and projects one profile per person,
       with field-level provenance. Identifiers are stored as hashes for
       matching. Data-subject requests arrive from PyDSR (POST /v1/dsr/tasks).
+      `api retention` applies the deployment's pch_profiles retention plan to
+      the event store and dead-lettered events
+      (privacy/retention-targets-profiles.yaml).
     data_categories: [direct_identifier, online_identifier, contact, behavioural, transactional, consent]
     data_subject_categories: [customers, prospects, website_visitors]
     purposes: [customer_service, personalization, analytics]
@@ -32,6 +35,11 @@ processing_activities:
     security:
       pseudonymization: identity hashes for matching
       access_control: tenant API keys
+      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting"
+    # Profiling across sources (evaluation/scoring, combined datasets, large
+    # scale) meets the DPIA screening criteria; the assessment is the
+    # controller's.
+    dpia: {reference: "TODO(controller): DPIA for profile unification"}
 
   - id: pch_activation_and_journeys
     repository: PyCustomerHub
@@ -40,7 +48,10 @@ processing_activities:
       Audiences and journeys send profiles to destinations. Every send passes
       the governance policy and the consent gate (the most restrictive
       consent.v1 record across merged subjects); restricted or objecting
-      profiles are blocked.
+      profiles are blocked. `api retention` applies the pch_activation_logs
+      retention plan to activation and journey logs, sent messages,
+      membership events and PyReverseETL staging
+      (privacy/retention-targets-activation.yaml).
     data_categories: [direct_identifier, online_identifier, inferred]
     data_subject_categories: [customers, prospects]
     purposes: [advertising, marketing_email, personalization]
@@ -58,3 +69,4 @@ processing_activities:
     profiling: {enabled: true, automated_decision: false}
     security:
       access_control: tenant API keys and destination policies
+      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting"
