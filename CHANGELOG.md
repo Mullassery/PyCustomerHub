@@ -9,6 +9,12 @@ duplicate.
 
 ## [Unreleased]
 
+### Fixed
+- Python SDK 0.8.1: the 0.8.0 wheel on PyPI also installed an unrelated top-level
+  package left over from an earlier build. 0.8.1 is built from the repo-root
+  `pyproject.toml`, which packages only `pycustomerhub`, so `pip install pycustomerhub`
+  and `pip install git+https://github.com/Mullassery/PyCustomerHub` both work.
+
 ### Added
 - Merge policy across sources ([docs/MERGE_POLICY.md](docs/MERGE_POLICY.md)):
   `EARLIEST_TIMESTAMP`, `MOST_TRUSTED_SOURCE` and `FIELD_LEVEL` (per field or

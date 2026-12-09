@@ -1,0 +1,38 @@
+# Root copy of sdk/python/pyproject.toml so `pip install git+<repo>` works from the repo root.
+# Paths differ; [project] must match: scripts/sync_root_pyproject.py checks it.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pycustomerhub"
+version = "0.8.1"
+description = "Python client SDK for PyCustomerHub, an open-source event-driven Customer Data & Engagement Platform"
+readme = "sdk/python/README.md"
+license = "Apache-2.0"
+authors = [{ name = "Georgi Mammen Mullassery", email = "mullassery@gmail.com" }]
+requires-python = ">=3.9"
+dependencies = ["requests>=2.28"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.urls]
+Repository = "https://github.com/Mullassery/PyCustomerHub"
+Issues = "https://github.com/Mullassery/PyCustomerHub/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sdk/python/src/pycustomerhub"]
+
+[tool.hatch.build.targets.sdist]
+include = ["sdk/python/src/pycustomerhub", "LICENSE", "sdk/python/README.md"]
