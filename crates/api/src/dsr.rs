@@ -387,6 +387,27 @@ async fn erase(
     tx.commit().await
 }
 
+/// Erase whole profiles outside a PyDSR task, e.g. people found again in
+/// an older backup after a restore. Same deletions as an erasure task.
+pub(crate) async fn erase_profiles(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    request_id: &str,
+    profiles: &[Uuid],
+) -> Result<(), sqlx::Error> {
+    let task = DsrTask {
+        schema: "dsr-task.v1".into(),
+        task_id: request_id.into(),
+        request_id: request_id.into(),
+        request_type: "erasure".into(),
+        subject_id: String::new(),
+        identifiers: BTreeMap::new(),
+        rectification: Map::new(),
+        scope: Vec::new(),
+    };
+    erase(pool, tenant_id, &task, profiles, &[]).await
+}
+
 async fn rows(
     pool: &PgPool,
     sql: &str,
