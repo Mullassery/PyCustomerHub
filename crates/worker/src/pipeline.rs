@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chrono::Utc;
 use sqlx::PgPool;
 use thiserror::Error;
 use uuid::Uuid;
@@ -10,7 +11,7 @@ use pch_identity::{IdentityError, IdentityRepo};
 use pch_journeys::{JourneyError, JourneyRepo};
 use pch_merge_policy::{MergePolicyRepo, MergePolicyRepoError};
 use pch_mixins::{validate_mixin_fields, MixinError, MixinRepo};
-use pch_profile::{ProfileError, ProfileRepo};
+use pch_profile::{Observation, ProfileError, ProfileRepo};
 use pch_schema_registry::{validate_payload, SchemaError, SchemaRepo};
 
 use crate::identity_mixin::derive_identity_mixin_fields;
@@ -111,6 +112,41 @@ impl Pipeline {
 
         let policy = self.merge_policies.get_active(envelope.tenant_id.0).await?;
 
+        // Identity resolution may have found that this event joins profiles
+        // that were separate, typically an anonymous session that has just
+        // been identified. Fold each one into the survivor through the
+        // merge policy, so the unified profile carries both sides'
+        // attributes and history, and retire the old profile from its
+        // audiences so it is never exported alongside the survivor.
+        let mut to_absorb = resolved.merged_profile_ids.clone();
+        for pending in self
+            .profiles
+            .unabsorbed_merges(envelope.tenant_id.0, profile_id)
+            .await?
+        {
+            if !to_absorb.contains(&pending) {
+                to_absorb.push(pending);
+            }
+        }
+        for merged in &to_absorb {
+            self.profiles
+                .absorb_profile(envelope.tenant_id.0, *merged, profile_id, &policy)
+                .await?;
+            self.audiences
+                .retire_profile(envelope.tenant_id.0, *merged)
+                .await?;
+        }
+
+        // Ordered by when the source says it happened, not when it reached
+        // us, so a CRM sync that arrives late cannot pass for newer data. A
+        // timestamp from the future (device clock skew) counts as now.
+        let observation = Observation {
+            source: &envelope.source.name,
+            source_type: &envelope.source.kind,
+            event_id: envelope.event_id,
+            observed_at: envelope.timestamp.min(Utc::now()),
+        };
+
         let identity_fields = derive_identity_mixin_fields(&envelope.identity);
         if identity_fields.as_object().is_some_and(|o| !o.is_empty()) {
             self.profiles
@@ -119,8 +155,7 @@ impl Pipeline {
                     profile_id,
                     "core/identity@1.0",
                     &identity_fields,
-                    &envelope.source.name,
-                    envelope.event_id,
+                    &observation,
                     &policy,
                 )
                 .await?;
@@ -171,8 +206,7 @@ impl Pipeline {
                         profile_id,
                         mixin_key,
                         data,
-                        &envelope.source.name,
-                        envelope.event_id,
+                        &observation,
                         &policy,
                     )
                     .await?;

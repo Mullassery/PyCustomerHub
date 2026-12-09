@@ -47,9 +47,53 @@ export interface FieldProvenance {
   field_path: string;
   value: unknown;
   source: string;
+  /** e.g. `squid-crm`, `web`, `ios`; empty for values recorded before types were tracked. */
+  source_type: string;
   event_id: string;
+  /** e.g. `SOURCE_PRIORITY`, or `FIELD_LEVEL:SOURCE_PRIORITY` for a per-field rule. */
   applied_policy: string;
+  /** When the winning value was observed at its source. */
   updated_at: string;
+}
+
+/** Mirrors `pch_merge_policy::Strategy`. */
+export type MergeStrategy =
+  | "SOURCE_PRIORITY"
+  | "LATEST_TIMESTAMP"
+  | "EARLIEST_TIMESTAMP"
+  | "MOST_TRUSTED_SOURCE"
+  | "FIELD_LEVEL";
+
+/**
+ * Mirrors `pch_merge_policy::MergePolicy`. Sources in `sources` / `trust`
+ * are a source name (`squid-webhook`), a source type (`ios`), or a group:
+ * `@crm`, `@streaming` (web, iOS, Android, HTTP tracking) or `@other`.
+ */
+export interface MergePolicy {
+  id: string;
+  tenant_id: string;
+  name: string;
+  strategy: MergeStrategy;
+  config: Record<string, unknown>;
+  version: number;
+  created_at: string;
+}
+
+/** Mirrors `pch_profile::FieldConflict`: two sources disagreed on a field. */
+export interface FieldConflict {
+  id: string;
+  profile_id: string;
+  mixin_key: string;
+  field_path: string;
+  winning_value: unknown;
+  winning_source: string;
+  winning_observed_at: string;
+  losing_value: unknown;
+  losing_source: string;
+  losing_observed_at: string;
+  applied_policy: string;
+  reason: "ingest" | "profile_merge";
+  created_at: string;
 }
 
 /** Response shape of `GET /profiles/{id}` and `GET /profiles/by-identity`. */

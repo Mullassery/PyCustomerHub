@@ -8,6 +8,7 @@ use pch_events::EventProducer;
 use pch_governance::PgGovernanceRepo;
 use pch_identity::PgIdentityRepo;
 use pch_journeys::PgJourneyRepo;
+use pch_merge_policy::PgMergePolicyRepo;
 use pch_mixins::PgMixinRepo;
 use pch_namespaces::PgNamespaceRepo;
 use pch_profile::PgProfileRepo;
@@ -28,6 +29,7 @@ pub struct AppState {
     pub profiles: Arc<PgProfileRepo>,
     pub identity: Arc<PgIdentityRepo>,
     pub audiences: Arc<PgAudienceRepo>,
+    pub merge_policies: Arc<PgMergePolicyRepo>,
     /// Implements both `DestinationRepo` and `ActivationRepo` — one repo,
     /// two roles, since destinations and their activation log are closely
     /// related and there's no reason to split them into separate structs.

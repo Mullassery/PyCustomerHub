@@ -20,6 +20,7 @@ use pch_events::EventProducer;
 use pch_governance::PgGovernanceRepo;
 use pch_identity::PgIdentityRepo;
 use pch_journeys::{Engine as JourneyEngine, PgJourneyRepo};
+use pch_merge_policy::PgMergePolicyRepo;
 use pch_mixins::PgMixinRepo;
 use pch_namespaces::PgNamespaceRepo;
 use pch_profile::PgProfileRepo;
@@ -69,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
         profiles: Arc::new(PgProfileRepo::new(pool.clone())),
         identity: Arc::new(PgIdentityRepo::new(pool.clone())),
         audiences: Arc::new(PgAudienceRepo::new(pool.clone())),
+        merge_policies: Arc::new(PgMergePolicyRepo::new(pool.clone())),
         connectors: Arc::new(PgConnectorRepo::new(pool.clone())),
         governance: Arc::new(PgGovernanceRepo::new(pool.clone())),
         webhook: Arc::new(WebhookConnector::new()),

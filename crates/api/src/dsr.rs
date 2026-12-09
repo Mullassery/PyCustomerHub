@@ -449,7 +449,7 @@ async fn rectify(
         .execute(&mut *tx)
         .await?;
         sqlx::query(
-            "UPDATE profile_field_provenance SET value = $4, source = 'dsr', applied_policy = 'dsr_rectification', updated_at = now()
+            "UPDATE profile_field_provenance SET value = $4, source = 'dsr', source_type = 'dsr', applied_policy = 'dsr_rectification', updated_at = now()
              WHERE profile_id = ANY($1) AND mixin_key = $2 AND field_path = $3",
         )
         .bind(profiles)

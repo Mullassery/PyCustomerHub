@@ -22,13 +22,17 @@ PyCustomerHub is built around one principle: **COLLECT → STANDARDIZE → RESOL
       +-- identity: resolve claims against the identity graph,
       |     mint/merge profile ids, append-only audit trail (Section 8)
       |
-      +-- merge-policy: look up the tenant's active policy (Section 10)
+      +-- merge-policy: look up the tenant's active policy (Section 10);
+      |     fold any profile merged into this one (an anonymous session
+      |     that was just identified) through it, and retire the merged
+      |     profile from audiences -- see docs/MERGE_POLICY.md
       |
       +-- mixins: validate context.profile_updates against registered
       |     mixin definitions
       |
       +-- profile: apply each mixin's fields through the merge policy,
-      |     write field provenance (Section 12 seed)
+      |     ordered by event time, write field provenance (Section 12
+      |     seed) and record conflicting values (profile_field_conflicts)
       |
       +-- persist the raw event (immutable, source of truth)
       |

@@ -6,6 +6,7 @@ mod events;
 mod governance;
 mod health;
 mod journeys;
+mod merge_policies;
 mod mixins;
 mod namespaces;
 mod profiles;
@@ -52,6 +53,18 @@ pub fn router(state: AppState) -> Router {
             get(profiles::get_merge_suggestions),
         )
         .route("/profiles/:id/merge", post(profiles::merge_profile))
+        .route(
+            "/profiles/:id/conflicts",
+            get(profiles::get_profile_conflicts),
+        )
+        .route(
+            "/merge-policies",
+            post(merge_policies::register_merge_policy),
+        )
+        .route(
+            "/merge-policies/active",
+            get(merge_policies::get_active_merge_policy),
+        )
         .route("/profiles/:id/split", post(profiles::split_profile))
         .route(
             "/profiles/:id/audiences",

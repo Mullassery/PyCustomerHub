@@ -12,7 +12,8 @@ PyCustomerHub is a self-hosted CDP and engagement platform that implements the f
 
 ## Features / Highlights
 
-- **Identity resolution with provenance** — deterministic matching, explicit merge/split, confidence-scored merge suggestions, and an append-only audit trail; every profile field records which event set it, its source, and the conflict policy applied. Verified live on real event sequences (correct merges, no false merges).
+- **Identity resolution with provenance** — deterministic matching, explicit merge/split, confidence-scored merge suggestions, and an append-only audit trail; every profile field records which event set it, its source, and the conflict policy applied.
+- **Merge policy across sources** — when the CRM and the web, iOS and Android streams disagree, a per-tenant policy decides per field (source priority with `@crm`/`@streaming` groups, latest or earliest by event time, most trusted source, or per-field rules); by default the CRM wins. Empty values never erase real ones, every disagreement is recorded, and an identified anonymous session's attributes, events and audience memberships are folded into the unified profile. See [docs/MERGE_POLICY.md](docs/MERGE_POLICY.md). Verified live on real event sequences (correct merges, no false merges).
 - **Real-time audiences** — rule-based definitions with attribute, event-occurrence, and temporal conditions, evaluated synchronously against streaming events; append-only membership history.
 - **Governance-first activation** — label-based deny-list policies (e.g. `Deny(PII, ADVERTISING)`), destination capability checks, an append-only consent ledger, and a policy simulator that reuses the real evaluation primitives.
 - **Durable journeys** — a flat-node-graph engine (Wait/Condition/Action/Split/End) with Postgres-backed durable run state and a poller that resumes runs across a restart; templated webhook sends.

@@ -6,7 +6,10 @@ use uuid::Uuid;
 
 use pch_audiences::{AudienceRepo, Membership};
 use pch_identity::{IdentityAuditEntry, IdentityNode, IdentityRepo};
-use pch_profile::{FieldProvenance, PersonSignal, Profile, ProfileRepo};
+use pch_merge_policy::MergePolicyRepo;
+use pch_profile::{
+    AbsorbReport, FieldConflict, FieldProvenance, PersonSignal, Profile, ProfileRepo,
+};
 
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -237,14 +240,63 @@ pub async fn merge_profile(
         .get(id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("profile {id} not found")))?;
+    if let Some(from) = state.profiles.get(req.from_profile_id).await? {
+        if from.tenant_id != profile.tenant_id {
+            return Err(ApiError::NotFound(format!(
+                "profile {} not found",
+                req.from_profile_id
+            )));
+        }
+    }
     state
         .identity
         .merge_profiles(profile.tenant_id, req.from_profile_id, id, "manual-merge")
         .await?;
+    // Same path as an automatic merge: fold the fields through the merge
+    // policy, retire the old profile from audiences, then re-evaluate the
+    // survivor with its combined attributes.
+    let policy = state
+        .merge_policies
+        .get_active(profile.tenant_id)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let report: AbsorbReport = state
+        .profiles
+        .absorb_profile(profile.tenant_id, req.from_profile_id, id, &policy)
+        .await?;
+    state
+        .audiences
+        .retire_profile(profile.tenant_id, req.from_profile_id)
+        .await?;
+    if let Some(merged) = state.profiles.get(id).await? {
+        state
+            .audiences
+            .evaluate_and_sync_membership(profile.tenant_id, id, &merged.mixins)
+            .await?;
+    }
     Ok(Json(serde_json::json!({
         "merged_from": req.from_profile_id,
-        "into": id
+        "into": id,
+        "fields_taken": report.fields_taken,
+        "conflicts": report.conflicts,
+        "events_moved": report.events_moved,
     })))
+}
+
+#[derive(Deserialize)]
+pub struct ConflictQuery {
+    pub limit: Option<i64>,
+}
+
+/// Where sources disagreed about this profile's fields, newest first, with
+/// both values, their sources and the policy rule that decided.
+pub async fn get_profile_conflicts(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<ConflictQuery>,
+) -> Result<Json<Vec<FieldConflict>>, ApiError> {
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    Ok(Json(state.profiles.get_conflicts(id, limit).await?))
 }
 
 #[derive(Deserialize)]

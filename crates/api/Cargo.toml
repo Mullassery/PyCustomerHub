@@ -16,6 +16,7 @@ pch-namespaces.workspace = true
 pch-schema-registry.workspace = true
 pch-mixins.workspace = true
 pch-profile.workspace = true
+pch-merge-policy.workspace = true
 pch-events.workspace = true
 pch-audiences.workspace = true
 pch-connectors.workspace = true

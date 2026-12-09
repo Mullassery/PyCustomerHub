@@ -8,7 +8,7 @@ mod model;
 mod repo;
 mod similarity;
 
-pub use decide::{decide, Decision};
-pub use model::{FieldProvenance, Profile};
+pub use decide::{decide, is_conflict, Decision};
+pub use model::{AbsorbReport, FieldConflict, FieldProvenance, Observation, Profile};
 pub use repo::{PgProfileRepo, ProfileError, ProfileRepo};
 pub use similarity::{score, PersonSignal};

@@ -10,6 +10,15 @@ duplicate.
 ## [Unreleased]
 
 ### Added
+- Merge policy across sources ([docs/MERGE_POLICY.md](docs/MERGE_POLICY.md)):
+  `EARLIEST_TIMESTAMP`, `MOST_TRUSTED_SOURCE` and `FIELD_LEVEL` (per field or
+  per mixin) strategies alongside `SOURCE_PRIORITY` and `LATEST_TIMESTAMP`;
+  policies can name sources by name, type or group (`@crm`, `@streaming`,
+  `@other`). `POST /merge-policies` (validated before it is stored) and
+  `GET /merge-policies/active`. Every disagreement between sources is recorded
+  in `profile_field_conflicts` and shown by `GET /profiles/{id}/conflicts` and
+  on the profile page (migration `0023`). JS SDK: `registerMergePolicy`,
+  `getActiveMergePolicy`, `getProfileConflicts`.
 - `api retention [--dry-run]`: applies a PyPrivacyCore `retention-plan.v1` to the event store,
   dead-lettered events, activation and journey logs, sent messages, membership events and
   PyReverseETL staging, logging counts in `retention_runs` (migration `0022`). Targets are declared in
@@ -31,7 +40,24 @@ duplicate.
 - Identity merges move CMP subjects to the surviving profile, so consent is
   never widened by a merge.
 
+### Fixed
+- Merging profiles (an anonymous session being identified, or
+  `POST /profiles/{id}/merge`) moved only identity links: the merged
+  profile's attributes and events were left behind and it stayed in its
+  audiences, so it could be exported next to the unified profile. Its fields
+  are now folded in through the merge policy, its events re-linked, its
+  memberships ended, and the profile removed. Merges made earlier are
+  repaired the next time that person sends an event.
+
 ### Changed
+- The default merge policy is now CRM first, then other server sources, then
+  the web and mobile streams (latest wins within a group). It was latest
+  write wins for every field, which let device streams overwrite the CRM.
+- "Latest" now means the event's timestamp, not processing time, so a late
+  CRM sync no longer overwrites newer data. Future timestamps count as now.
+- An empty value (`null`, blank string, `[]`, `{}`) no longer erases a real
+  one unless the policy sets `empty_values_overwrite`.
+- A data-subject rectification holds against older values from any source.
 - Journey email/SMS/push/WhatsApp sends now pass the same consent gate as
   audience activation (previously journeys sent without a consent check). A
   blocked send is recorded as `suppressed` with `detail: consent: ...`.

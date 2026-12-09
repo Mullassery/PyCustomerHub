@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type {
   ConsentView,
   EventSummary,
+  FieldConflict,
   IdentityView,
   JourneyRun,
   Membership,
@@ -26,13 +27,14 @@ export default async function ProfilePage({
     notFound();
   }
 
-  const [identity, events, suggestions, audiences, consent, journeyRuns] = await Promise.all([
+  const [identity, events, suggestions, audiences, consent, journeyRuns, conflicts] = await Promise.all([
     apiFetch<IdentityView>(`/profiles/${id}/identity`),
     apiFetch<EventSummary[]>(`/profiles/${id}/events`),
     apiFetch<MergeSuggestion[]>(`/profiles/${id}/merge-suggestions`),
     apiFetch<Membership[]>(`/profiles/${id}/audiences`),
     apiFetch<ConsentView>(`/profiles/${id}/consent?tenant_id=${profile.tenant_id}`),
     apiFetch<JourneyRun[]>(`/profiles/${id}/journeys?tenant_id=${profile.tenant_id}`),
+    apiFetch<FieldConflict[]>(`/profiles/${id}/conflicts?limit=50`),
   ]);
 
   const boundMerge = mergeProfile.bind(null, id);
@@ -77,7 +79,10 @@ export default async function ProfilePage({
                   <td className="mono">{p.mixin_key}</td>
                   <td className="mono">{p.field_path}</td>
                   <td>{String(p.value)}</td>
-                  <td>{p.source}</td>
+                  <td>
+                    {p.source}
+                    {p.source_type && <span className="muted"> ({p.source_type})</span>}
+                  </td>
                   <td>{p.applied_policy}</td>
                   <td className="muted">{p.updated_at}</td>
                   <td>
@@ -89,6 +94,51 @@ export default async function ProfilePage({
                       lineage
                     </a>
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section>
+        <h2>Source conflicts</h2>
+        <p className="muted">
+          Fields where sources disagreed (for example the CRM and the web or
+          mobile streams), the value the merge policy kept, and the one it
+          did not.
+        </p>
+        {!conflicts || conflicts.length === 0 ? (
+          <p className="muted">No conflicting values recorded.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Kept</th>
+                <th>Not kept</th>
+                <th>Policy</th>
+                <th>Why</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {conflicts.map((c) => (
+                <tr key={c.id}>
+                  <td className="mono">
+                    {c.mixin_key}.{c.field_path}
+                  </td>
+                  <td>
+                    {JSON.stringify(c.winning_value)}{" "}
+                    <span className="muted">from {c.winning_source}</span>
+                  </td>
+                  <td>
+                    {JSON.stringify(c.losing_value)}{" "}
+                    <span className="muted">from {c.losing_source}</span>
+                  </td>
+                  <td>{c.applied_policy}</td>
+                  <td>{c.reason === "profile_merge" ? "profiles merged" : "new event"}</td>
+                  <td className="muted">{c.created_at}</td>
                 </tr>
               ))}
             </tbody>

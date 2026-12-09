@@ -186,6 +186,18 @@ fn paths() -> Value {
             "List merge suggestions",
         ),
         (
+            "/profiles/{id}/conflicts",
+            "profile_conflicts",
+            "profiles",
+            "List field conflicts between sources",
+        ),
+        (
+            "/merge-policies/active",
+            "active_merge_policy",
+            "profiles",
+            "Fetch the active merge policy",
+        ),
+        (
             "/profiles/{id}/audiences",
             "profile_audiences",
             "profiles",
@@ -254,6 +266,12 @@ fn paths() -> Value {
             "merge_profile",
             "profiles",
             "Merge a profile",
+        ),
+        (
+            "/merge-policies",
+            "register_merge_policy",
+            "profiles",
+            "Register a merge policy",
         ),
         (
             "/profiles/{id}/split",

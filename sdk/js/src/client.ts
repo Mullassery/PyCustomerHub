@@ -1,4 +1,10 @@
-import type { EventEnvelope, ProfileView } from "./types.js";
+import type {
+  EventEnvelope,
+  FieldConflict,
+  MergePolicy,
+  MergeStrategy,
+  ProfileView,
+} from "./types.js";
 
 export interface PyCustomerHubClientOptions {
   baseUrl: string;
@@ -74,6 +80,48 @@ export class PyCustomerHubClient {
     }
     return (await res.json()) as ProfileView;
   }
+
+  /** Where sources disagreed about this profile's fields, newest first. */
+  async getProfileConflicts(profileId: string, limit = 100): Promise<FieldConflict[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    const res = await this.fetchImpl(`${this.baseUrl}/profiles/${profileId}/conflicts?${params}`, {
+      headers: this.headers(),
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, `GET /profiles/${profileId}/conflicts failed: ${await res.text()}`);
+    }
+    return (await res.json()) as FieldConflict[];
+  }
+
+  /** The tenant's policy in force (the built-in default if none is registered). */
+  async getActiveMergePolicy(tenantId: string): Promise<MergePolicy> {
+    const params = new URLSearchParams({ tenant_id: tenantId });
+    const res = await this.fetchImpl(`${this.baseUrl}/merge-policies/active?${params}`, {
+      headers: this.headers(),
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, `GET /merge-policies/active failed: ${await res.text()}`);
+    }
+    return (await res.json()) as MergePolicy;
+  }
+
+  /** Registers a new policy version; it applies to events processed from now on. */
+  async registerMergePolicy(
+    tenantId: string,
+    name: string,
+    strategy: MergeStrategy,
+    config: Record<string, unknown> = {},
+  ): Promise<MergePolicy> {
+    const res = await this.fetchImpl(`${this.baseUrl}/merge-policies`, {
+      method: "POST",
+      headers: this.headers({ "content-type": "application/json" }),
+      body: JSON.stringify({ tenant_id: tenantId, name, strategy, config }),
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, `POST /merge-policies failed: ${await res.text()}`);
+    }
+    return (await res.json()) as MergePolicy;
+  }
 }
 
 export type {
@@ -95,6 +143,7 @@ export type {
   EventEnvelope,
   EventSource,
   EventSummary,
+  FieldConflict,
   FieldDef,
   FieldProvenance,
   FieldType,
@@ -109,6 +158,8 @@ export type {
   JourneyStatus,
   Membership,
   MembershipKind,
+  MergePolicy,
+  MergeStrategy,
   MergeSuggestion,
   MessageTemplate,
   MixinDef,

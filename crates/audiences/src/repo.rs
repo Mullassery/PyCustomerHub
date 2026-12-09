@@ -56,6 +56,16 @@ pub trait AudienceRepo: Send + Sync {
         profile_id: Uuid,
         mixins: &Value,
     ) -> Result<Vec<MembershipChange>, AudienceError>;
+
+    /// Ends every active membership of a profile that no longer exists
+    /// because it was merged into another, logging an `exited` event for
+    /// each, so exports never carry the same person twice. The surviving
+    /// profile is re-evaluated separately with its merged attributes.
+    async fn retire_profile(
+        &self,
+        tenant_id: Uuid,
+        profile_id: Uuid,
+    ) -> Result<Vec<MembershipChange>, AudienceError>;
 }
 
 pub struct PgAudienceRepo {
@@ -237,6 +247,37 @@ impl AudienceRepo for PgAudienceRepo {
             }
         }
 
+        Ok(changes)
+    }
+
+    async fn retire_profile(
+        &self,
+        tenant_id: Uuid,
+        profile_id: Uuid,
+    ) -> Result<Vec<MembershipChange>, AudienceError> {
+        let exited: Vec<Uuid> = sqlx::query_scalar(
+            r#"
+            UPDATE audience_memberships m SET exited_at = now()
+            FROM audiences a
+            WHERE m.audience_id = a.id AND a.tenant_id = $1
+              AND m.profile_id = $2 AND m.exited_at IS NULL
+            RETURNING m.audience_id
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(profile_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut changes = Vec::with_capacity(exited.len());
+        for audience_id in exited {
+            self.log_membership_event(tenant_id, audience_id, profile_id, "exited")
+                .await?;
+            changes.push(MembershipChange {
+                audience_id,
+                kind: MembershipKind::Exited,
+            });
+        }
         Ok(changes)
     }
 }
