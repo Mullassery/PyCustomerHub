@@ -20,7 +20,7 @@ PyCustomerHub is a self-hosted CDP and engagement platform that implements the f
 - **Measured single-node ingestion** — live ingestion measured at ~156 events/sec (sequential, single connection) on the reference machine; zero external accounts to stand up.
 - **Client SDKs** — `@pycustomerhub/web` (queued, retrying, `sendBeacon` flush), `sdk/ios` (Swift, build-verified), `sdk/js` and `sdk/python` (same core scope), `sdk/android` (written, not yet build-verified), plus a Cloudflare Workers edge ingestion gateway for CORS.
 - **HTTP tracking-source compatibility** — `/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, and `/v1/batch` accept the common analytics HTTP shape, so existing client instrumentation can point at PyCustomerHub without being rewritten. Write keys map to tenants; messages are translated into OCDS and run through the same identity/audience/journey pipeline.
-- **Signed CRM webhooks** — `/v1/squid` verifies Squid envelope v1 HMAC signatures, maps workspace IDs to tenants, registers object-specific schemas, and preserves record context. Person names/emails/phones update the standard mixins; other objects stay event data.
+- **Signed CRM webhooks** — `/v1/squid-crm` (also `/v1/squid`) verifies Squid-CRM envelope v1 HMAC signatures, maps workspace IDs to tenants, registers object-specific schemas, and preserves record context. Person names/emails/phones update the standard mixins; other objects stay event data.
 - **Destination connectors** — webhook, HubSpot contacts (batch upsert by email), and Klaviyo profile import, all behind the same governance/consent gate.
 - **Bulk activation** — a fourth destination kind alongside webhook/HubSpot/Klaviyo via [PyReverseETL](../PyReverseETL)'s real sync engine.
 - **Delivery policy** — every destination shares retry with capped exponential backoff for transient failures, plus optional per-destination rate limiting. Permanent config, payload, and SSRF failures fail immediately.
@@ -45,7 +45,7 @@ PyCustomerHub is a self-hosted CDP and engagement platform that implements the f
 
 ## Project status
 
-`v0.8.0` (Rust workspace) / `pycustomerhub` 0.8.0 is the latest published release. The current tree also contains unreleased integration work: HTTP tracking-source compatibility, write-key tenant mapping, seeded `http.*` schemas, signed Squid envelope-v1 webhook ingestion with workspace→tenant mapping, seeded `squid.*` schemas, and shared connector retry/backoff/rate limiting.
+`v0.8.0` (Rust workspace) / `pycustomerhub` 0.8.0 is the latest published release. The current tree also contains unreleased integration work: HTTP tracking-source compatibility, write-key tenant mapping, seeded `http.*` schemas, signed Squid-CRM envelope-v1 webhook ingestion with workspace→tenant mapping, seeded `squid.*` schemas, and shared connector retry/backoff/rate limiting.
 
 Phases 1–5 of the reference architecture are built (core event platform → identity → CDP → governance → engagement), with client-side collection, the edge gateway, HTTP tracking ingestion, and PyReverseETL activation layered on top. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the source of truth for what's real vs. deferred at each layer, and [docs/internal/ROADMAP_HONEST.md](docs/internal/ROADMAP_HONEST.md) tracks technical debt and security findings with file:line specifics.
 
@@ -121,7 +121,7 @@ normal schema validation instead of being rejected as unregistered.
 
 Every accepted message is published to Kafka before the API answers, so an
 event is never acknowledged and then lost. While no broker is reachable, every
-ingest route (`/events`, `/v1/*`, `/v1/squid`) answers `503` with
+ingest route (`/events`, `/v1/*`, `/v1/squid-crm`) answers `503` with
 `Retry-After: 5` immediately: the producer reads librdkafka's once-a-second
 broker statistics and stops publishing while no broker is up. Only the first
 second after startup, before any statistics, waits out the 5 s delivery timeout
@@ -130,10 +130,10 @@ queue and Squid's webhook retries both do. A UUID `messageId` becomes the event'
 so those retries land on one event. PyTagShield's `pycustomerhub` destination
 sends this shape directly.
 
-## Squid webhook source
+## Squid-CRM webhook source
 
 Squid's signed record webhooks can be delivered directly to
-`POST /v1/squid`. Map each Squid workspace to a PyCustomerHub tenant and
+`POST /v1/squid-crm` (the pre-rename `/v1/squid` still works). Map each Squid-CRM workspace to a PyCustomerHub tenant and
 its webhook secrets:
 
 ```bash
@@ -145,7 +145,7 @@ export PYCUSTOMERHUB_SQUID_WORKSPACES='{
 }'
 ```
 
-Squid creates a separate secret per webhook configuration, so list every
+Squid-CRM creates a separate secret per webhook configuration, so list every
 active secret for the workspace. A single `"secret"` string is also
 accepted. The endpoint verifies `x-squid-signature: sha256=<hex>` over the
 exact raw body, cross-checks the event/workspace/schema headers, and fails
@@ -166,7 +166,7 @@ Mapping is explicit:
   path.
 - Each object uses a registered `squid.<object>@1.0` schema, so events pass
   normal validation instead of landing in the dead-letter queue.
-- Squid does not emit consent metadata; consent remains a downstream policy
+- Squid-CRM does not emit consent metadata; consent remains a downstream policy
   decision rather than an invented field.
 
 ## Edge ingestion gateway
@@ -266,7 +266,7 @@ PyCustomerHub carries out its part of GDPR data-subject requests sent by [PyDSR]
 | `restriction` | Art. 18: adds a processing restriction. The consent gate then blocks every activation and journey send for the profile. |
 | `objection` | Art. 21: restricts the scope `direct_marketing` (the default) or a named action. Blocks email, SMS, push, WhatsApp, personalization, advertising and third-party export. |
 
-After erasure, the worker drops any later event that carries an erased identity. It is neither stored nor dead-lettered, so an SDK retry, a source replay or a Squid webhook cannot recreate the person.
+After erasure, the worker drops any later event that carries an erased identity. It is neither stored nor dead-lettered, so an SDK retry, a source replay or a Squid-CRM webhook cannot recreate the person.
 
 Some data is kept on purpose:
 
@@ -472,7 +472,7 @@ No dates or guarantees — this is the integration-first order of work, not a pr
 
 **Blocked / unverified:**
 - Live HubSpot/Klaviyo sandbox verification (no vendor credentials in this environment).
-- Live Squid end-to-end delivery (no running Squid/Postgres stack in this environment); envelope mapping and HMAC verification are unit-tested.
+- Live Squid-CRM end-to-end delivery (no running Squid-CRM/Postgres stack in this environment); envelope mapping and HMAC verification are unit-tested.
 - Android SDK build verification (no Android toolchain).
 
 **Deliberately deferred:**

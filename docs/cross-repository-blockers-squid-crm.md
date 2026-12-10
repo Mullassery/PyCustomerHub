@@ -16,7 +16,7 @@ and Squid-CRM. Squid's outbound webhook envelope v1 is not the PyCustomerHub
 /OCDS envelope: it lacks `event_id`, `event_type`, `timestamp`, `source`,
 `identity`, `schema`, `tenant_id`, `correlation_id`. PyCustomerHub `POST /events`
 requires a structurally valid OCDS envelope and then a registered event schema,
-so Squid webhooks cannot be sent to it unchanged. No batch event endpoint. Edge
+so Squid-CRM webhooks cannot be sent to it unchanged. No batch event endpoint. Edge
 ingestion gateway is not deployed and has no write-key auth.
 
 ## 2. The two sides
@@ -24,7 +24,7 @@ ingestion gateway is not deployed and has no write-key auth.
 | Aspect | PyCustomerHub (CDP, inbound) | Squid-CRM (CRM, outbound) |
 |--------|-----------------------------|---------------------------|
 | Transport | `POST /events` (HTTP) → Kafka `events.raw` topic → immutable `events` table | Webhook outbound (HTTP POST to registered `targetUrl`) |
-| Envelope | OCDS `EventEnvelope` | Squid envelope v1 |
+| Envelope | OCDS `EventEnvelope` | Squid-CRM envelope v1 |
 | Required fields | `event_id`, `event_type`, `timestamp`, `source{type,name}`, `identity[]`, `data`, `schema{name,version}`, `tenant_id` | `id`, `type`, `schemaVersion`, `workspaceId`, `occurredAt`, `data` |
 | Identity | top-level `identity[]` array `{namespace, value, primary, source, confidence}` | embedded inside `data` (CRM record fields) |
 | Tenancy | `tenant_id` (UUID) | `workspaceId` (UUID) |
@@ -60,42 +60,42 @@ ingestion gateway is not deployed and has no write-key auth.
 - Python adapter `squid_crm.adapters.to_pycustomerhub_event` maps documented
   top-level OCDS fields but is **unverified** against a live PyCustomerHub
   stack.
-- No batch event endpoint on either side; Squid delivers one event per webhook.
+- No batch event endpoint on either side; Squid-CRM delivers one event per webhook.
 
 ## 4. What must be agreed (PyCustomerHub side)
 
-1. **Envelope choice.** Either accept Squid envelope v1 as a valid OCDS event
+1. **Envelope choice.** Either accept Squid-CRM envelope v1 as a valid OCDS event
    (with a defaulted schema), or define a documented field-by-field mapping
-   from Squid envelope v1 → OCDS `EventEnvelope`.
+   from Squid-CRM envelope v1 → OCDS `EventEnvelope`.
 2. **Event type + schema registration.** Squid's `type` (e.g. `person.created`)
    must map to a registered PyCustomerHub event schema name/version. Who
    registers schemas and when must be decided.
-3. **Identity semantics.** Squid CRM records carry identity inside `data`
+3. **Identity semantics.** Squid-CRM records carry identity inside `data`
    (email, phone, external IDs). OCDS requires a top-level `identity[]` array.
    The mapping must decide which CRM fields become `identity` entries and what
    namespace each uses.
-4. **Tenancy.** Squid `workspaceId` → PyCustomerHub `tenant_id`. The
+4. **Tenancy.** Squid-CRM `workspaceId` → PyCustomerHub `tenant_id`. The
    relationship (1:1? 1:many? workspace-scoped tenant?) must be documented.
 5. **Correlation.** Squid's `x-correlation-id` + envelope `id` → OCDS
    `correlation_id`.
 6. **Auth.** PyCustomerHub edge ingestion gateway needs write-key auth before
-   Squid webhooks can be sent to it unchanged.
-7. **Batch.** PyCustomerHub has no batch event endpoint; Squid delivers one
+   Squid-CRM webhooks can be sent to it unchanged.
+7. **Batch.** PyCustomerHub has no batch event endpoint; Squid-CRM delivers one
    event per webhook. A batching/buffering decision is needed for high-volume
    workspaces.
 
 ## 5. Owner of next move
 
-**PyCustomerHub** must confirm its canonical event schema (or accept Squid
-envelope v1) and deploy the edge ingestion gateway with write-key auth. Squid
+**PyCustomerHub** must confirm its canonical event schema (or accept Squid-CRM
+envelope v1) and deploy the edge ingestion gateway with write-key auth. Squid-CRM
 cannot unilaterally resolve this.
 
 ## 6. Related blockers
 
-- **PyReverseETL + Squid:** activation payload + idempotency header — gates
+- **PyReverseETL + Squid-CRM:** activation payload + idempotency header — gates
   warehouse→CRM activation (independent of the CDP contract).
-- **PyTagShield + Squid:** consent decision contract — PyCustomerHub events
+- **PyTagShield + Squid-CRM:** consent decision contract — PyCustomerHub events
   carry a `consent` field; alignment with Squid's consent model may be needed.
-- **ClusterAudienceKit / PyTagManager + Squid:** custom-object schemas —
+- **ClusterAudienceKit / PyTagManager + Squid-CRM:** custom-object schemas —
   PyTagManager → PyCustomerHub ingestion also needs an explicit mapping
   (separate concern from Squid-CRM).

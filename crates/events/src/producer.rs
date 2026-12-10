@@ -20,7 +20,7 @@ const BROKERS_DOWN: u8 = 2;
 ///
 /// Without this, a publish with no reachable broker waits out the full
 /// delivery timeout and surfaces as a generic 500, so HTTP senders with a
-/// shorter timeout (PyTagShield, Squid webhooks) see a hang and retry into
+/// shorter timeout (PyTagShield, Squid-CRM webhooks) see a hang and retry into
 /// it. With it, `publish` fails immediately with
 /// [`EventsError::BrokerUnavailable`] while no broker is up.
 #[derive(Clone, Default)]

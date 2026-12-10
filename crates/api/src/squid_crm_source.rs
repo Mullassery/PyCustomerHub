@@ -1,6 +1,6 @@
-//! Squid webhook envelope v1 ingestion.
+//! Squid-CRM webhook envelope v1 ingestion.
 //!
-//! Squid emits outbound record events in a fixed envelope:
+//! Squid-CRM emits outbound record events in a fixed envelope:
 //!
 //! ```json
 //! {
@@ -16,7 +16,7 @@
 //!
 //! PyCustomerHub's canonical model is OCDS. This module is the explicit
 //! mapping layer between them, not a second event model. It verifies the
-//! HMAC signature over the exact raw body, resolves the Squid workspace to
+//! HMAC signature over the exact raw body, resolves the Squid-CRM workspace to
 //! a PyCustomerHub tenant, and then publishes a normal [`EventEnvelope`]
 //! through the same pipeline as every other event.
 //!
@@ -32,7 +32,7 @@
 //! ```
 //!
 //! Set it in `PYCUSTOMERHUB_SQUID_WORKSPACES`. A single `"secret"` string
-//! is also accepted. Squid creates a secret per webhook, so a workspace can
+//! is also accepted. Squid-CRM creates a secret per webhook, so a workspace can
 //! legitimately have more than one active secret. The source fails closed
 //! when a workspace or all of its secrets are missing.
 //!
@@ -45,7 +45,7 @@
 //! - `type`/`event` becomes the event type (`person.created`, etc.).
 //!   Object-specific schemas (`squid.person@1.0`, ...) are seeded so the
 //!   events pass normal schema validation.
-//! - Squid does not emit consent metadata. Consent remains a downstream
+//! - Squid-CRM does not emit consent metadata. Consent remains a downstream
 //!   governance decision; this adapter does not invent one.
 
 use std::collections::HashMap;
@@ -76,7 +76,7 @@ struct SquidWorkspace {
     secrets: Vec<String>,
 }
 
-/// Squid workspace -> (PyCustomerHub tenant, HMAC secrets).
+/// Squid-CRM workspace -> (PyCustomerHub tenant, HMAC secrets).
 #[derive(Clone, Default)]
 pub struct SquidWorkspaces {
     workspaces: HashMap<Uuid, SquidWorkspace>,
@@ -306,12 +306,12 @@ fn map_envelope(
         "person" | "company" | "opportunity" | "task" | "note"
     ) {
         return Err(ApiError::BadRequest(format!(
-            "unsupported Squid object '{object}'"
+            "unsupported Squid-CRM object '{object}'"
         )));
     }
     if !matches!(action, "created" | "updated" | "deleted" | "soft_deleted") {
         return Err(ApiError::BadRequest(format!(
-            "unsupported Squid action '{action}'"
+            "unsupported Squid-CRM action '{action}'"
         )));
     }
 
@@ -424,7 +424,7 @@ pub async fn webhook(
     let workspace = state
         .squid_workspaces
         .get(&workspace_id)
-        .ok_or_else(|| ApiError::Unauthorized("unknown Squid workspace".to_string()))?;
+        .ok_or_else(|| ApiError::Unauthorized("unknown Squid-CRM workspace".to_string()))?;
 
     let signature = headers
         .get("x-squid-signature")

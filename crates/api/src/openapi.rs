@@ -58,7 +58,7 @@ fn paths() -> Value {
         ),
         ("/v1/alias", "alias", "tracking", "Alias two identifiers"),
         ("/v1/batch", "batch", "tracking", "Track a batch of events"),
-        ("/v1/squid", "squid", "tracking", "Squid-CRM webhook"),
+        ("/v1/squid-crm", "squid_crm", "tracking", "Squid-CRM webhook (also accepted at /v1/squid)"),
         (
             "/events",
             "post_event",

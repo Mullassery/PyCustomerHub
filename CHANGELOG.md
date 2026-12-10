@@ -9,6 +9,12 @@ duplicate.
 
 ## [Unreleased]
 
+### Changed
+
+- The Squid-CRM webhook route is `POST /v1/squid-crm`; the pre-rename
+  `/v1/squid` keeps accepting deliveries from existing webhook configs. The
+  handler module is `squid_crm_source`.
+
 ### Fixed
 - Python SDK 0.8.1: the 0.8.0 wheel on PyPI also installed an unrelated top-level
   package left over from an earlier build. 0.8.1 is built from the repo-root
@@ -81,7 +87,7 @@ duplicate.
   Write keys map to tenants via `PYCUSTOMERHUB_HTTP_WRITE_KEYS`; the
   source fails closed when unconfigured. `identify` traits update the
   standard contact/person mixins, while unknown context is preserved.
-- Squid envelope-v1 webhook ingestion at `POST /v1/squid`: HMAC-SHA256
+- Squid-CRM envelope-v1 webhook ingestion at `POST /v1/squid`: HMAC-SHA256
   verification over the raw body, workspace→tenant mapping via
   `PYCUSTOMERHUB_SQUID_WORKSPACES` (single or multiple per-webhook secrets),
   explicit OCDS field mapping, and registered `squid.*` schemas for

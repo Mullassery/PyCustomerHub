@@ -20,14 +20,16 @@ use axum::Router;
 use crate::auth;
 use crate::dsr;
 use crate::http_source;
-use crate::squid_source;
+use crate::squid_crm_source;
 use crate::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/openapi.json", get(crate::openapi::spec))
-        .route("/v1/squid", post(squid_source::webhook))
+        .route("/v1/squid-crm", post(squid_crm_source::webhook))
+        // Pre-rename path, still configured in existing Squid-CRM webhooks.
+        .route("/v1/squid", post(squid_crm_source::webhook))
         .route("/v1/dsr/tasks", post(dsr::task))
         .route("/v1/track", post(http_source::track))
         .route("/v1/identify", post(http_source::identify))
