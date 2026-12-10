@@ -1,0 +1,37 @@
+# api schedule deploy/pycustomerhub-schedule.example.yaml
+# Times are UTC. Each run is logged in ops_runs (counts and outcomes only).
+schema: pycustomerhub-schedule.v1
+jobs:
+  - name: nightly-backup
+    run: backup
+    every: 1d
+    at: "02:00"
+    with: {dir: /backups, keep_days: 14}
+
+  # Retention periods are the deployment's decision (PyPrivacyCore policy file).
+  - name: retention
+    run: retention
+    every: 1d
+    at: "03:00"
+    with:
+      targets:
+        - /etc/pycustomerhub/privacy/retention-targets-profiles.yaml
+        - /etc/pycustomerhub/privacy/retention-targets-activation.yaml
+      policy: /etc/pycustomerhub/retention.yaml
+
+  - name: config-snapshot
+    run: config-export
+    every: 1h
+    with: {out: /backups/pycustomerhub-config.yaml}
+
+  - name: privacy-check
+    run: privacy-check
+    every: 1d
+    at: "06:00"
+    with: {backup_dir: /backups, backup_keep_days: 14}
+
+  - name: breach-deadlines
+    run: command
+    every: 1h
+    with:
+      argv: [pyprivacycore, breach, check, /etc/pycustomerhub/breaches.yaml]

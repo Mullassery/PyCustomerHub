@@ -301,7 +301,41 @@ pyprivacycore retention-plan privacy/retention-targets-activation.yaml --retenti
   Deleting old events does not change a profile's merged attributes.
 - **Gaps.** A `REVIEW` item (no matching rule) changes nothing.
 - **Evidence.** Each applied item is logged in `retention_runs` (migration `0022`) with target, rule, cutoff and row count.
-- **Scheduling.** Run it from cron; PyCustomerHub does not schedule it.
+- **Scheduling.** Run it from cron or from `api schedule` (below).
+
+## Operations: backups, config, checks and the scheduler
+
+The `api` binary runs these and exits; reports go to stdout with counts and
+outcome codes only, and each run is logged in `ops_runs`.
+
+| Command | What it does |
+|---|---|
+| `api backup --dir D [--keep-days N] [--unencrypted]` | `pg_dump` (custom format) encrypted with AES-256-GCM using `PYCUSTOMERHUB_BACKUP_KEY` (32 bytes, base64: `openssl rand -base64 32`), written with mode `0600`. Deletes backups older than `--keep-days`; the newest always stays. Needs `pg_dump` on the path; the password is passed through the environment, not the command line |
+| `api restore FILE --yes` | `pg_restore --clean` in one transaction, runs migrations, then re-applies every erasure tombstone the replaced database held: profiles in the backup that match one are erased again |
+| `api config-export [--out F]` | Namespaces, schemas, mixins, merge, governance and contact policies, destinations, channels, templates, audiences and journeys as YAML (`pycustomerhub-config.v1`). Secrets (keys ending in password, secret, token, api key, access key, private key, credential) are `<redacted>`. No profiles, identities or events |
+| `api config-import F [--dry-run]` | Upserts by `id` in one transaction. A `<redacted>` value keeps the stored one; `api_key_env: NAME` (any secret field plus `_env`) reads it from the environment. Unknown tables or columns are refused |
+| `api privacy-check [--backup-dir D] [--plan P]` | GDPR data checks below; exits `1` if any fails |
+| `api schedule F [--once \| --run NAME]` | Runs jobs from a `pycustomerhub-schedule.v1` file: forever, once for what is due (for cron), or one job now |
+
+**Privacy check.** It measures this deployment's data; it does not make or
+certify anything compliant.
+
+| Check | Fails or warns when |
+|---|---|
+| `erased_people_absent` | A profile holds an identity matching an erasure tombstone (fail) |
+| `dsr_within_deadline` | A request has been `pending` for more than 30 days (fail) |
+| `restricted_not_activated` | An activation or message went to a profile after an `all` or `direct_marketing` restriction (fail) |
+| `retention_applied` | Rows are past their retention cutoff (warn; needs a plan) |
+| `backup_recent`, `backup_encrypted`, `backup_retention` | No backup in 36 hours, any unencrypted backup (fail), or backups older than the keep period (warn) |
+
+**Scheduler.** Jobs are `backup`, `retention` (a `plan` file, or `targets`,
+one file or a list, plus `policy` run through `pyprivacycore retention-plan`),
+`config-export`, `privacy-check` and `command` (another tool, e.g.
+`pyprivacycore breach check`; its exit code is the outcome).
+[`deploy/pycustomerhub-schedule.example.yaml`](deploy/pycustomerhub-schedule.example.yaml)
+runs the nightly jobs. `every` takes `s`, `m`, `h` or `d`; `at: "HH:MM"`
+(UTC) pins daily jobs. A failing job is logged and does not stop the others.
+Run `api schedule` as a long-lived service next to the API.
 
 ## Event-triggered journeys
 

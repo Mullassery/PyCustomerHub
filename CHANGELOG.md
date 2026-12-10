@@ -25,6 +25,12 @@ duplicate.
   in `profile_field_conflicts` and shown by `GET /profiles/{id}/conflicts` and
   on the profile page (migration `0023`). JS SDK: `registerMergePolicy`,
   `getActiveMergePolicy`, `getProfileConflicts`.
+- Operations commands on the `api` binary: `backup` / `restore` (AES-256-GCM
+  `pg_dump`, `PYCUSTOMERHUB_BACKUP_KEY`; restore re-applies erasure
+  tombstones), `config-export` / `config-import` (YAML, secrets redacted,
+  `<field>_env` on import), `privacy-check` (counts only) and `schedule`
+  (`pycustomerhub-schedule.v1`). Runs are logged in `ops_runs`, created on
+  first use.
 - `api retention [--dry-run]`: applies a PyPrivacyCore `retention-plan.v1` to the event store,
   dead-lettered events, activation and journey logs, sent messages, membership events and
   PyReverseETL staging, logging counts in `retention_runs` (migration `0022`). Targets are declared in

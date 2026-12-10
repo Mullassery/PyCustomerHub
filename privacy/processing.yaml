@@ -35,7 +35,7 @@ processing_activities:
     security:
       pseudonymization: identity hashes for matching
       access_control: tenant API keys
-      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting"
+      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting (backups written by api backup are AES-256-GCM encrypted)"
     # Profiling across sources (evaluation/scoring, combined datasets, large
     # scale) meets the DPIA screening criteria; the assessment is the
     # controller's.
@@ -69,4 +69,4 @@ processing_activities:
     profiling: {enabled: true, automated_decision: false}
     security:
       access_control: tenant API keys and destination policies
-      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting"
+      encryption_at_rest: "TODO(controller): PostgreSQL storage encryption is a deployment setting (backups written by api backup are AES-256-GCM encrypted)"
