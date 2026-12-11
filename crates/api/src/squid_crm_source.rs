@@ -8,7 +8,7 @@
 //!   "type": "person.created",
 //!   "event": "person.created",
 //!   "schemaVersion": "1.0",
-//!   "workspaceId": "<squid-workspace-uuid>",
+//!   "workspaceId": "<squid-crm-workspace-uuid>",
 //!   "occurredAt": "<rfc3339>",
 //!   "data": {}
 //! }
@@ -24,14 +24,14 @@
 //!
 //! ```json
 //! {
-//!   "<squid-workspace-uuid>": {
+//!   "<squid-crm-workspace-uuid>": {
 //!     "tenant_id": "<pycustomerhub-tenant-uuid>",
 //!     "secrets": ["<webhook-secret>", "<rotated-secret>"]
 //!   }
 //! }
 //! ```
 //!
-//! Set it in `PYCUSTOMERHUB_SQUID_WORKSPACES`. A single `"secret"` string
+//! Set it in `PYCUSTOMERHUB_SQUID_CRM_WORKSPACES`. A single `"secret"` string
 //! is also accepted. Squid-CRM creates a secret per webhook, so a workspace can
 //! legitimately have more than one active secret. The source fails closed
 //! when a workspace or all of its secrets are missing.
@@ -69,7 +69,7 @@ use crate::state::AppState;
 type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Clone)]
-struct SquidWorkspace {
+struct SquidCrmWorkspace {
     tenant_id: TenantId,
     /// One workspace can have several webhook configurations, each with its
     /// own secret. Accept any secret registered for the workspace.
@@ -78,18 +78,21 @@ struct SquidWorkspace {
 
 /// Squid-CRM workspace -> (PyCustomerHub tenant, HMAC secrets).
 #[derive(Clone, Default)]
-pub struct SquidWorkspaces {
-    workspaces: HashMap<Uuid, SquidWorkspace>,
+pub struct SquidCrmWorkspaces {
+    workspaces: HashMap<Uuid, SquidCrmWorkspace>,
 }
 
-impl SquidWorkspaces {
+impl SquidCrmWorkspaces {
     pub fn from_env() -> Self {
-        match env::var("PYCUSTOMERHUB_SQUID_WORKSPACES") {
+        // The second name predates the Squid-CRM rename.
+        match env::var("PYCUSTOMERHUB_SQUID_CRM_WORKSPACES")
+            .or_else(|_| env::var("PYCUSTOMERHUB_SQUID_WORKSPACES"))
+        {
             Ok(raw) => match Self::from_json(&raw) {
                 Some(config) => config,
                 None => {
                     tracing::warn!(
-                        "PYCUSTOMERHUB_SQUID_WORKSPACES must be a JSON object keyed by workspace UUID with tenant_id and secret/secrets"
+                        "PYCUSTOMERHUB_SQUID_CRM_WORKSPACES must be a JSON object keyed by workspace UUID with tenant_id and secret/secrets"
                     );
                     Self::default()
                 }
@@ -142,7 +145,7 @@ impl SquidWorkspaces {
             }
             workspaces.insert(
                 workspace_id,
-                SquidWorkspace {
+                SquidCrmWorkspace {
                     tenant_id: TenantId(tenant_id),
                     secrets,
                 },
@@ -155,13 +158,13 @@ impl SquidWorkspaces {
         !self.workspaces.is_empty()
     }
 
-    fn get(&self, workspace_id: &Uuid) -> Option<&SquidWorkspace> {
+    fn get(&self, workspace_id: &Uuid) -> Option<&SquidCrmWorkspace> {
         self.workspaces.get(workspace_id)
     }
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct SquidEnvelope {
+pub struct SquidCrmEnvelope {
     pub id: Uuid,
     #[serde(rename = "type", default)]
     pub kind: Option<String>,
@@ -181,7 +184,7 @@ fn default_schema_version() -> String {
     "1.0".to_string()
 }
 
-impl SquidEnvelope {
+impl SquidCrmEnvelope {
     fn operation(&self) -> Result<&str, ApiError> {
         self.kind
             .as_deref()
@@ -193,7 +196,7 @@ impl SquidEnvelope {
 }
 
 #[derive(Debug, Serialize)]
-pub struct SquidAccepted {
+pub struct SquidCrmAccepted {
     pub received: u32,
     pub event_id: Uuid,
 }
@@ -216,6 +219,28 @@ fn verify_signature(secrets: &[String], body: &[u8], signature: &str) -> bool {
     secrets
         .iter()
         .any(|secret| verify_with_secret(secret, body, signature))
+}
+
+/// A Squid-CRM webhook header: `x-squid-crm-{name}`, or `x-squid-{name}` from
+/// servers that predate the rename.
+fn squid_crm_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(format!("x-squid-crm-{name}"))
+        .or_else(|| headers.get(format!("x-squid-{name}")))
+        .and_then(|value| value.to_str().ok())
+}
+
+fn squid_crm_header_matches(
+    headers: &HeaderMap,
+    name: &str,
+    expected: &str,
+) -> Result<(), ApiError> {
+    match squid_crm_header(headers, name) {
+        Some(actual) if actual.trim() != expected => Err(ApiError::BadRequest(format!(
+            "header x-squid-crm-{name} does not match the signed envelope"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 fn header_matches(headers: &HeaderMap, name: &str, expected: &str) -> Result<(), ApiError> {
@@ -286,7 +311,7 @@ fn person_updates(data: &Map<String, Value>) -> Option<Value> {
 }
 
 fn map_envelope(
-    envelope: &SquidEnvelope,
+    envelope: &SquidCrmEnvelope,
     tenant: TenantId,
     correlation_id: Option<Uuid>,
 ) -> Result<EventEnvelope, ApiError> {
@@ -408,15 +433,15 @@ pub async fn webhook(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<SquidAccepted>), ApiError> {
+) -> Result<(StatusCode, Json<SquidCrmAccepted>), ApiError> {
     if !state.squid_workspaces.is_configured() {
         return Err(ApiError::ServiceUnavailable(
-            "Squid webhook source is not configured; set PYCUSTOMERHUB_SQUID_WORKSPACES"
+            "Squid-CRM webhook source is not configured; set PYCUSTOMERHUB_SQUID_CRM_WORKSPACES"
                 .to_string(),
         ));
     }
 
-    let envelope: SquidEnvelope = serde_json::from_slice(&body)
+    let envelope: SquidCrmEnvelope = serde_json::from_slice(&body)
         .map_err(|error| ApiError::BadRequest(format!("invalid webhook JSON: {error}")))?;
 
     let workspace_id = Uuid::parse_str(envelope.workspace_id.trim())
@@ -426,21 +451,19 @@ pub async fn webhook(
         .get(&workspace_id)
         .ok_or_else(|| ApiError::Unauthorized("unknown Squid-CRM workspace".to_string()))?;
 
-    let signature = headers
-        .get("x-squid-signature")
-        .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| ApiError::Unauthorized("missing x-squid-signature".to_string()))?;
+    let signature = squid_crm_header(&headers, "signature")
+        .ok_or_else(|| ApiError::Unauthorized("missing x-squid-crm-signature".to_string()))?;
     if !verify_signature(&workspace.secrets, &body, signature) {
         return Err(ApiError::Unauthorized(
             "invalid webhook signature".to_string(),
         ));
     }
 
-    header_matches(&headers, "x-squid-workspace-id", &envelope.workspace_id)?;
-    header_matches(&headers, "x-squid-event-id", &envelope.id.to_string())?;
-    header_matches(&headers, "x-squid-schema-version", &envelope.schema_version)?;
+    squid_crm_header_matches(&headers, "workspace-id", &envelope.workspace_id)?;
+    squid_crm_header_matches(&headers, "event-id", &envelope.id.to_string())?;
+    squid_crm_header_matches(&headers, "schema-version", &envelope.schema_version)?;
     let operation = envelope.operation()?;
-    header_matches(&headers, "x-squid-event", operation)?;
+    squid_crm_header_matches(&headers, "event", operation)?;
     header_matches(&headers, "idempotency-key", &envelope.id.to_string())?;
 
     let event = map_envelope(
@@ -458,7 +481,7 @@ pub async fn webhook(
 
     Ok((
         StatusCode::OK,
-        Json(SquidAccepted {
+        Json(SquidCrmAccepted {
             received: 1,
             event_id: event.event_id,
         }),
@@ -469,11 +492,23 @@ pub async fn webhook(
 mod tests {
     use super::*;
 
+    #[test]
+    fn webhook_headers_are_read_under_both_names() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-squid-event", "created".parse().unwrap());
+        assert_eq!(squid_crm_header(&headers, "event"), Some("created"));
+        assert!(squid_crm_header_matches(&headers, "event", "created").is_ok());
+        assert!(squid_crm_header_matches(&headers, "event", "deleted").is_err());
+        headers.insert("x-squid-crm-event", "deleted".parse().unwrap());
+        assert_eq!(squid_crm_header(&headers, "event"), Some("deleted"));
+        assert_eq!(squid_crm_header(&headers, "signature"), None);
+    }
+
     fn workspace_id() -> Uuid {
         Uuid::new_v4()
     }
 
-    fn envelope(data: Value) -> SquidEnvelope {
+    fn envelope(data: Value) -> SquidCrmEnvelope {
         serde_json::from_value(json!({
             "id": "8f7a7d5a-23b0-4b9e-9f27-2a4f6f6f0a11",
             "type": "person.created",
@@ -493,7 +528,7 @@ mod tests {
         let raw = format!(
             r#"{{"{id}":{{"tenant_id":"{tenant}","secrets":["s3cret","rotated"]}},"bad":{{"tenant_id":"{tenant}","secret":""}}}}"#
         );
-        let config = SquidWorkspaces::from_json(&raw).unwrap();
+        let config = SquidCrmWorkspaces::from_json(&raw).unwrap();
         assert_eq!(config.workspaces.len(), 1);
         let workspace = config.get(&id).unwrap();
         assert_eq!(workspace.tenant_id, TenantId(tenant));
@@ -548,7 +583,7 @@ mod tests {
 
     #[test]
     fn company_event_uses_crm_id_and_does_not_fake_person_updates() {
-        let envelope = SquidEnvelope {
+        let envelope = SquidCrmEnvelope {
             kind: Some("company.updated".into()),
             event: Some("company.updated".into()),
             ..envelope(json!({"id": "company-1", "name": "Acme"}))
@@ -565,7 +600,7 @@ mod tests {
         for object in ["person", "company", "opportunity", "task", "note"] {
             for action in ["created", "updated", "deleted", "soft_deleted"] {
                 let operation = format!("{object}.{action}");
-                let envelope = SquidEnvelope {
+                let envelope = SquidCrmEnvelope {
                     kind: Some(operation.clone()),
                     event: Some(operation.clone()),
                     ..envelope(json!({"id": format!("{object}-1")}))
@@ -581,7 +616,7 @@ mod tests {
 
     #[test]
     fn unsupported_operation_is_rejected() {
-        let envelope = SquidEnvelope {
+        let envelope = SquidCrmEnvelope {
             kind: Some("person.archived".into()),
             ..envelope(json!({"id": "person-1"}))
         };
@@ -596,7 +631,7 @@ mod tests {
 
     #[test]
     fn unsupported_schema_version_is_rejected() {
-        let envelope = SquidEnvelope {
+        let envelope = SquidCrmEnvelope {
             schema_version: "2.0".into(),
             ..envelope(json!({"id": "person-1"}))
         };

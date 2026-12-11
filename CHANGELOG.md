@@ -21,6 +21,9 @@ duplicate.
 - The Squid-CRM webhook route is `POST /v1/squid-crm`; the pre-rename
   `/v1/squid` keeps accepting deliveries from existing webhook configs. The
   handler module is `squid_crm_source`.
+- The Squid-CRM webhook reads `x-squid-crm-*` headers and
+  `PYCUSTOMERHUB_SQUID_CRM_WORKSPACES`; the older `x-squid-*` headers and
+  `PYCUSTOMERHUB_SQUID_WORKSPACES` still work.
 
 ### Fixed
 - Python SDK 0.8.1: the 0.8.0 wheel on PyPI also installed an unrelated top-level

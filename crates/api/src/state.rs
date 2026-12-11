@@ -17,7 +17,7 @@ use pch_templates::PgTemplateRepo;
 
 use crate::auth::ApiKeyAuth;
 use crate::http_source::HttpWriteKeys;
-use crate::squid_crm_source::SquidWorkspaces;
+use crate::squid_crm_source::SquidCrmWorkspaces;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -51,5 +51,5 @@ pub struct AppState {
     /// write key is their authentication.
     pub http_write_keys: HttpWriteKeys,
     /// Squid-CRM workspace -> tenant/secret mapping for signed record webhooks.
-    pub squid_workspaces: SquidWorkspaces,
+    pub squid_workspaces: SquidCrmWorkspaces,
 }

@@ -99,7 +99,7 @@ async fn main() -> anyhow::Result<()> {
         )),
         auth: auth::ApiKeyAuth::from_env(),
         http_write_keys: http_source::HttpWriteKeys::from_env(),
-        squid_workspaces: squid_crm_source::SquidWorkspaces::from_env(),
+        squid_workspaces: squid_crm_source::SquidCrmWorkspaces::from_env(),
     };
 
     let app = routes::router(state);

@@ -126,19 +126,19 @@ ingest route (`/events`, `/v1/*`, `/v1/squid-crm`) answers `503` with
 broker statistics and stops publishing while no broker is up. Only the first
 second after startup, before any statistics, waits out the 5 s delivery timeout
 (and then also answers `503`). Senders retry on 503: PyTagShield's delivery
-queue and Squid's webhook retries both do. A UUID `messageId` becomes the event's `event_id`,
+queue and Squid-CRM's webhook retries both do. A UUID `messageId` becomes the event's `event_id`,
 so those retries land on one event. PyTagShield's `pycustomerhub` destination
 sends this shape directly.
 
 ## Squid-CRM webhook source
 
-Squid's signed record webhooks can be delivered directly to
+Squid-CRM's signed record webhooks can be delivered directly to
 `POST /v1/squid-crm` (the pre-rename `/v1/squid` still works). Map each Squid-CRM workspace to a PyCustomerHub tenant and
 its webhook secrets:
 
 ```bash
-export PYCUSTOMERHUB_SQUID_WORKSPACES='{
-  "<squid-workspace-uuid>": {
+export PYCUSTOMERHUB_SQUID_CRM_WORKSPACES='{
+  "<squid-crm-workspace-uuid>": {
     "tenant_id": "<pycustomerhub-tenant-uuid>",
     "secrets": ["<webhook-secret>", "<rotated-secret>"]
   }
@@ -147,7 +147,7 @@ export PYCUSTOMERHUB_SQUID_WORKSPACES='{
 
 Squid-CRM creates a separate secret per webhook configuration, so list every
 active secret for the workspace. A single `"secret"` string is also
-accepted. The endpoint verifies `x-squid-signature: sha256=<hex>` over the
+accepted. The endpoint verifies `x-squid-crm-signature: sha256=<hex>` (or the older `x-squid-signature`) over the
 exact raw body, cross-checks the event/workspace/schema headers, and fails
 closed when the workspace or secrets are unknown. It accepts
 `person|company|opportunity|task|note` `created|updated|deleted|soft_deleted`

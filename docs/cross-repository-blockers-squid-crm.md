@@ -12,7 +12,7 @@ Reference pin: `twentyhq/twenty@08a0e5f1ee2e7db7c1e6ef3aeec9bcef731f4e98`
 ## 1. The blocker
 
 **Status:** BLOCKED — No shared event-schema contract between PyCustomerHub
-and Squid-CRM. Squid's outbound webhook envelope v1 is not the PyCustomerHub
+and Squid-CRM. Squid-CRM's outbound webhook envelope v1 is not the PyCustomerHub
 /OCDS envelope: it lacks `event_id`, `event_type`, `timestamp`, `source`,
 `identity`, `schema`, `tenant_id`, `correlation_id`. PyCustomerHub `POST /events`
 requires a structurally valid OCDS envelope and then a registered event schema,
@@ -31,7 +31,7 @@ ingestion gateway is not deployed and has no write-key auth.
 | Correlation | `correlation_id` | `x-correlation-id` header + envelope `id` |
 | Schema registration | required — event schema must be registered via `POST /schemas` before `POST /events` accepts it | none (envelope is fixed v1) |
 | Batch | no batch event endpoint | single event per webhook delivery |
-| Auth | edge ingestion gateway write-key auth (not deployed) | HMAC-SHA256 signature (`x-squid-signature`) |
+| Auth | edge ingestion gateway write-key auth (not deployed) | HMAC-SHA256 signature (`x-squid-crm-signature`) |
 
 ## 3. Evidence
 
@@ -67,7 +67,7 @@ ingestion gateway is not deployed and has no write-key auth.
 1. **Envelope choice.** Either accept Squid-CRM envelope v1 as a valid OCDS event
    (with a defaulted schema), or define a documented field-by-field mapping
    from Squid-CRM envelope v1 → OCDS `EventEnvelope`.
-2. **Event type + schema registration.** Squid's `type` (e.g. `person.created`)
+2. **Event type + schema registration.** Squid-CRM's `type` (e.g. `person.created`)
    must map to a registered PyCustomerHub event schema name/version. Who
    registers schemas and when must be decided.
 3. **Identity semantics.** Squid-CRM records carry identity inside `data`
@@ -76,7 +76,7 @@ ingestion gateway is not deployed and has no write-key auth.
    namespace each uses.
 4. **Tenancy.** Squid-CRM `workspaceId` → PyCustomerHub `tenant_id`. The
    relationship (1:1? 1:many? workspace-scoped tenant?) must be documented.
-5. **Correlation.** Squid's `x-correlation-id` + envelope `id` → OCDS
+5. **Correlation.** Squid-CRM's `x-correlation-id` + envelope `id` → OCDS
    `correlation_id`.
 6. **Auth.** PyCustomerHub edge ingestion gateway needs write-key auth before
    Squid-CRM webhooks can be sent to it unchanged.
@@ -95,7 +95,7 @@ cannot unilaterally resolve this.
 - **PyReverseETL + Squid-CRM:** activation payload + idempotency header — gates
   warehouse→CRM activation (independent of the CDP contract).
 - **PyTagShield + Squid-CRM:** consent decision contract — PyCustomerHub events
-  carry a `consent` field; alignment with Squid's consent model may be needed.
+  carry a `consent` field; alignment with Squid-CRM's consent model may be needed.
 - **ClusterAudienceKit / PyTagManager + Squid-CRM:** custom-object schemas —
   PyTagManager → PyCustomerHub ingestion also needs an explicit mapping
   (separate concern from Squid-CRM).
