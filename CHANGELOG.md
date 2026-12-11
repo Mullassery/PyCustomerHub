@@ -9,6 +9,13 @@ duplicate.
 
 ## [Unreleased]
 
+### Fixed
+
+- Restored `migrations/0019_squid_webhook_source.sql` byte for byte. A rename
+  had edited its comments, so existing databases failed to start with
+  "migration 19 was previously applied but has been modified". Applied
+  migrations must not be edited, comments included.
+
 ### Changed
 
 - The Squid-CRM webhook route is `POST /v1/squid-crm`; the pre-rename
