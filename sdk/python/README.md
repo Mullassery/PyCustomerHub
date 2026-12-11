@@ -6,7 +6,7 @@ open-source, event-driven Customer Data & Engagement Platform.
 Mirrors `sdk/js` exactly in scope: `PyCustomerHubClient` covers the core
 send-an-event / read-a-profile loop (the same three methods the TS client
 exposes), not one method per API endpoint. Everything else — audiences,
-governance, channels, templates, journeys — is typed in `pycustomerhub.types`
+governance — is typed in `pycustomerhub.types`
 for use with your own `requests` calls against the REST API, the same role
 `apiFetch<T>` plays against the TS types for `ui/`.
 

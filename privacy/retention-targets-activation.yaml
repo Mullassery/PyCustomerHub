@@ -6,7 +6,7 @@
 # applies them (crates/api/src/retention.rs, which checks this list).
 schema: retention-targets.v1
 repository: PyCustomerHub
-activity: pch_activation_and_journeys
+activity: pch_activation
 policy: pch_activation_logs
 targets:
   - id: activation_log
@@ -15,17 +15,11 @@ targets:
     purpose: advertising
     clock: activation_log.created_at
     actions: [DELETE]
-  - id: messages_sent
-    description: Journey messages with their rendered subject and body.
+  - id: outreach_outbox
+    description: Notices PyOutreach has not accepted yet, with event data.
     data_category: direct_identifier
-    purpose: marketing_email
-    clock: messages_sent.created_at
-    actions: [DELETE]
-  - id: journey_run_events
-    description: Steps of each journey run.
-    data_category: inferred
-    purpose: marketing_email
-    clock: journey_run_events.created_at
+    purpose: personalization
+    clock: outreach_outbox.created_at
     actions: [DELETE]
   - id: audience_membership_events
     description: Audience entries and exits per profile.

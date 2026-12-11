@@ -17,7 +17,7 @@
 //!   is kept: it holds only hashes and profile ids, and is the record that a
 //!   link or merge happened.
 //! * `access` / `portability`: the subject's profile, identities, events,
-//!   consent, audiences, journeys and messages, as JSON in `data`.
+//!   consent and audiences, as JSON in `data`.
 //! * `rectification`: keys `"<mixin_key>:<field>"`, e.g.
 //!   `"core/person@1.0:first_name"`, set on the profile.
 //! * `restriction`: Art. 18; the consent gate blocks every action.
@@ -322,9 +322,7 @@ async fn erase(
     .await?;
 
     let by_profile = [
-        "DELETE FROM journey_run_events WHERE run_id IN (SELECT id FROM journey_runs WHERE tenant_id = $1 AND profile_id = ANY($2))",
-        "DELETE FROM journey_runs WHERE tenant_id = $1 AND profile_id = ANY($2)",
-        "DELETE FROM messages_sent WHERE tenant_id = $1 AND profile_id = ANY($2)",
+        "DELETE FROM outreach_outbox WHERE tenant_id = $1 AND profile_id = ANY($2)",
         "DELETE FROM audience_membership_events WHERE tenant_id = $1 AND profile_id = ANY($2)",
         "DELETE FROM audience_memberships WHERE profile_id = ANY($2) AND $1 = $1",
         "DELETE FROM activation_log WHERE tenant_id = $1 AND profile_id = ANY($2)",
@@ -379,6 +377,12 @@ async fn erase(
             .await?;
         }
     }
+    // Tell PyOutreach, when it is connected, so that its copy goes too.
+    sqlx::query("SELECT outreach_enqueue($1, p, 'profile.erased', '{}'::jsonb) FROM UNNEST($2::uuid[]) AS p")
+        .bind(tenant_id)
+        .bind(profiles)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM profiles WHERE tenant_id = $1 AND id = ANY($2)")
         .bind(tenant_id)
         .bind(profiles)
@@ -430,8 +434,6 @@ async fn export(pool: &PgPool, tenant_id: Uuid, profiles: &[Uuid]) -> Result<Val
         "consent_records": rows(pool, "SELECT record FROM consent_records WHERE tenant_id = $1 AND subject_id IN (SELECT subject_id FROM consent_subjects WHERE tenant_id = $1 AND profile_id = ANY($2)) ORDER BY consent_revision", tenant_id, profiles).await?,
         "consent_events": rows(pool, "SELECT to_jsonb(c) - 'tenant_id' FROM consent_events c WHERE tenant_id = $1 AND profile_id = ANY($2) ORDER BY created_at", tenant_id, profiles).await?,
         "audiences": rows(pool, "SELECT jsonb_build_object('audience', a.name, 'entered_at', m.entered_at, 'exited_at', m.exited_at) FROM audience_memberships m JOIN audiences a ON a.id = m.audience_id WHERE a.tenant_id = $1 AND m.profile_id = ANY($2)", tenant_id, profiles).await?,
-        "journeys": rows(pool, "SELECT jsonb_build_object('journey_id', journey_id, 'status', status, 'started_at', started_at) FROM journey_runs WHERE tenant_id = $1 AND profile_id = ANY($2) ORDER BY started_at", tenant_id, profiles).await?,
-        "messages": rows(pool, "SELECT to_jsonb(m) - 'tenant_id' FROM messages_sent m WHERE tenant_id = $1 AND profile_id = ANY($2) ORDER BY created_at", tenant_id, profiles).await?,
         "restrictions": rows(pool, "SELECT jsonb_build_object('scope', scope, 'created_at', created_at) FROM processing_restrictions WHERE tenant_id = $1 AND profile_id = ANY($2)", tenant_id, profiles).await?,
     }))
 }

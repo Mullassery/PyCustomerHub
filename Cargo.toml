@@ -13,12 +13,8 @@ members = [
     "crates/audiences",
     "crates/connectors",
     "crates/governance",
-    "crates/channels",
-    "crates/templates",
-    "crates/journeys",
     "crates/api",
     "crates/worker",
-    "crates/journeys-worker",
 ]
 
 [workspace.package]
@@ -54,6 +50,3 @@ pch-events = { path = "crates/events" }
 pch-audiences = { path = "crates/audiences" }
 pch-connectors = { path = "crates/connectors" }
 pch-governance = { path = "crates/governance" }
-pch-channels = { path = "crates/channels" }
-pch-templates = { path = "crates/templates" }
-pch-journeys = { path = "crates/journeys" }

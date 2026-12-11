@@ -10,7 +10,7 @@
 //! This is a translation layer, not a second event model. Every accepted
 //! message is converted to the canonical [`EventEnvelope`] and then goes
 //! through the same schema validation, identity resolution, merge policy,
-//! audiences, and journeys as `POST /events`.
+//! and audiences as `POST /events`.
 //!
 //! Deliberate boundaries:
 //!

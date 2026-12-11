@@ -122,38 +122,6 @@ impl From<pch_governance::GovernanceError> for ApiError {
     }
 }
 
-impl From<pch_channels::ChannelRepoError> for ApiError {
-    fn from(e: pch_channels::ChannelRepoError) -> Self {
-        use pch_channels::ChannelRepoError::*;
-        match e {
-            NotFound(_) => ApiError::NotFound(e.to_string()),
-            Db(_) => ApiError::Internal(e.to_string()),
-        }
-    }
-}
-
-impl From<pch_templates::TemplateError> for ApiError {
-    fn from(e: pch_templates::TemplateError) -> Self {
-        use pch_templates::TemplateError::*;
-        match e {
-            NotFound(_) | NoVersions(_) => ApiError::NotFound(e.to_string()),
-            Db(_) => ApiError::Internal(e.to_string()),
-        }
-    }
-}
-
-impl From<pch_journeys::JourneyError> for ApiError {
-    fn from(e: pch_journeys::JourneyError) -> Self {
-        use pch_journeys::JourneyError::*;
-        match e {
-            NotFound(_) | RunNotFound(_) | ProfileNotFound(_) => ApiError::NotFound(e.to_string()),
-            UnknownNode(_) => ApiError::BadRequest(e.to_string()),
-            Corrupt(_) | Audience(_) | Profile(_) | Template(_) | Channel(_) | Consent(_)
-            | Db(_) => ApiError::Internal(e.to_string()),
-        }
-    }
-}
-
 impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
         ApiError::Internal(e.to_string())
