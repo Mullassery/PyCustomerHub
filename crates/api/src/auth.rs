@@ -278,15 +278,7 @@ fn is_read_method(method: &Method) -> bool {
 }
 
 fn is_admin_path(path: &str) -> bool {
-    const ADMIN_PREFIXES: [&str; 7] = [
-        "/destinations",
-        "/policies",
-        "/channels",
-        "/templates",
-        "/journeys",
-        "/schemas",
-        "/mixins",
-    ];
+    const ADMIN_PREFIXES: [&str; 4] = ["/destinations", "/policies", "/schemas", "/mixins"];
     ADMIN_PREFIXES
         .iter()
         .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))

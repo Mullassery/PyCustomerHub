@@ -1,6 +1,6 @@
 //! Outbound-request SSRF guard shared by PyCustomerHub webhook transports.
 //!
-//! Tenant-supplied webhook/channel URLs are attacker-controlled: without a
+//! Tenant-supplied webhook URLs are attacker-controlled: without a
 //! guard, a tenant can point one at `http://169.254.169.254/` (cloud
 //! metadata), `http://localhost:...`, or an internal RFC1918 host. This
 //! module provides:

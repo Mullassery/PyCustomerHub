@@ -284,3 +284,73 @@ pub async fn policy_simulate(
         final_decision: final_decision.to_string(),
     }))
 }
+
+#[derive(Deserialize)]
+pub struct ConsentDecisionRequest {
+    pub tenant_id: Uuid,
+    pub profile_id: Uuid,
+    pub action: String,
+    /// PyConsent vendor the data would go to, if any.
+    #[serde(default)]
+    pub vendor: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ConsentDecision {
+    pub allowed: bool,
+    pub reasons: Vec<serde_json::Value>,
+}
+
+/// Actions that need no consent, but that a restriction still stops.
+const CONSENT_FREE: [&str; 4] = [
+    "TRANSACTIONAL",
+    "ANALYTICS",
+    "DATA_ENRICHMENT",
+    "AI_PROCESSING",
+];
+
+/// `POST /consent/decisions` — may `action` be taken for this profile now?
+/// The same gate that every activation passes. PyOutreach asks it just before
+/// each message. Unlike the gate itself, this refuses an action it does not
+/// know: a misspelt one would otherwise count as needing no consent.
+pub async fn consent_decision(
+    State(state): State<AppState>,
+    Json(req): Json<ConsentDecisionRequest>,
+) -> Result<Json<ConsentDecision>, ApiError> {
+    if consent_purpose_for_action(&req.action).is_none()
+        && !CONSENT_FREE.contains(&req.action.as_str())
+    {
+        return Err(ApiError::BadRequest("unknown action".into()));
+    }
+    // A profile can have identities before it has any attributes.
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM profiles WHERE tenant_id = $1 AND id = $2)
+             OR EXISTS (SELECT 1 FROM identity_nodes WHERE tenant_id = $1 AND profile_id = $2)",
+    )
+    .bind(req.tenant_id)
+    .bind(req.profile_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !known {
+        return Ok(Json(ConsentDecision {
+            allowed: false,
+            reasons: vec![serde_json::json!({"kind": "unknown_profile"})],
+        }));
+    }
+    let reasons = state
+        .governance
+        .consent_gate(
+            req.tenant_id,
+            req.profile_id,
+            &req.action,
+            req.vendor.as_deref(),
+        )
+        .await?;
+    Ok(Json(ConsentDecision {
+        allowed: reasons.is_empty(),
+        reasons: reasons
+            .iter()
+            .map(|r| serde_json::to_value(r).expect("a reason always serializes"))
+            .collect(),
+    }))
+}

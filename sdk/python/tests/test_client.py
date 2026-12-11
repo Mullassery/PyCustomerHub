@@ -1,7 +1,7 @@
 """
 Exercises `PyCustomerHubClient` against a real local HTTP server (not a
 mocked `requests` session) — the same "real transport, verified against a
-real listener" discipline used for the webhook adapters in `crates/channels`
+real listener" discipline used for the webhook adapters in `crates/connectors`
 and `crates/connectors`.
 """
 

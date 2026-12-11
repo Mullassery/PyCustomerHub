@@ -50,12 +50,8 @@ pub const CONFIG_TABLES: &[&str] = &[
     "mixins",
     "merge_policies",
     "policies",
-    "contact_policies",
     "destinations",
-    "channels",
-    "message_templates",
     "audiences",
-    "journeys",
 ];
 
 // ---------------------------------------------------------------- crypto
@@ -758,13 +754,10 @@ pub async fn privacy_check(
     );
 
     let after_restriction: i64 = sqlx::query_scalar(
-        "SELECT (SELECT COUNT(*) FROM activation_log a JOIN processing_restrictions r
+        "SELECT COUNT(*) FROM activation_log a JOIN processing_restrictions r
                    ON r.tenant_id = a.tenant_id AND r.profile_id = a.profile_id
                   WHERE a.status = 'sent' AND a.created_at > r.created_at
-                    AND r.scope IN ('all', 'direct_marketing'))
-              + (SELECT COUNT(*) FROM messages_sent m JOIN processing_restrictions r
-                   ON r.tenant_id = m.tenant_id AND r.profile_id = m.profile_id
-                  WHERE m.created_at > r.created_at AND r.scope IN ('all', 'direct_marketing'))",
+                    AND r.scope IN ('all', 'direct_marketing')",
     )
     .fetch_one(pool)
     .await?;
@@ -776,7 +769,7 @@ pub async fn privacy_check(
             "pass"
         },
         after_restriction,
-        "activations or messages sent to restricted profiles after the restriction",
+        "activations sent to restricted profiles after the restriction",
     );
 
     match &opts.plan {

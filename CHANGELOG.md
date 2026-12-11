@@ -9,6 +9,21 @@ duplicate.
 
 ## [Unreleased]
 
+### Removed
+
+- The journey engine: the `journeys`, `journeys-worker`, `channels` and
+  `templates` crates, their routes (`/journeys`, `/journey-runs`, `/channels`,
+  `/templates`, `/contact-policies`, `/profiles/{id}/journeys`), UI pages, SDK
+  types and tables. PyOutreach replaces it (`docs/PYOUTREACH.md`). **Migration
+  0024 stops if any of those tables has data.**
+
+### Added
+
+- `POST /consent/decisions`: may an action be taken for a profile now?
+- Signed notices to PyOutreach of events, audience changes, merges and
+  erasures, when `PCH_OUTREACH_URL` is set.
+- The `pyoutreach_audience_changes` view, for PyReverseETL.
+
 ### Changed
 
 - The Squid-CRM webhook route is `POST /v1/squid-crm`; the pre-rename
@@ -16,6 +31,10 @@ duplicate.
   handler module is `squid_crm_source`.
 
 ### Fixed
+- The worker lost an event whose processing failed if a later one on the same
+  partition succeeded. It now reads the failed event again. An event Postgres
+  can never store goes to `dead_letter_events`.
+- Erasing a person who had been sent a journey message failed on a foreign key.
 - Python SDK 0.8.1: the 0.8.0 wheel on PyPI also installed an unrelated top-level
   package left over from an earlier build. 0.8.1 is built from the repo-root
   `pyproject.toml`, which packages only `pycustomerhub`, so `pip install pycustomerhub`

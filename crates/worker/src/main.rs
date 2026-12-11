@@ -1,21 +1,20 @@
 mod identity_mixin;
+mod outreach;
 mod persist;
 mod pipeline;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
 
 use pch_audiences::PgAudienceRepo;
-use pch_channels::{PgChannelRepo, WebhookChannelAdapter};
 use pch_events::EventConsumer;
 use pch_identity::PgIdentityRepo;
-use pch_journeys::{Engine as JourneyEngine, PgJourneyRepo};
 use pch_merge_policy::PgMergePolicyRepo;
 use pch_mixins::PgMixinRepo;
 use pch_profile::PgProfileRepo;
 use pch_schema_registry::PgSchemaRepo;
-use pch_templates::PgTemplateRepo;
 
 use pipeline::{Outcome, Pipeline};
 
@@ -37,14 +36,6 @@ async fn main() -> anyhow::Result<()> {
 
     let consumer = EventConsumer::new(&kafka_brokers, &group_id, pch_events::RAW_EVENTS_TOPIC)?;
 
-    let journey_engine = JourneyEngine {
-        pool: pool.clone(),
-        profiles: Arc::new(PgProfileRepo::new(pool.clone())),
-        templates: Arc::new(PgTemplateRepo::new(pool.clone())),
-        channels: Arc::new(PgChannelRepo::new(pool.clone())),
-        channel_adapter: Arc::new(WebhookChannelAdapter::new()),
-    };
-
     let pipeline = Pipeline {
         pool: pool.clone(),
         schemas: Arc::new(PgSchemaRepo::new(pool.clone())),
@@ -53,9 +44,15 @@ async fn main() -> anyhow::Result<()> {
         merge_policies: Arc::new(PgMergePolicyRepo::new(pool.clone())),
         profiles: Arc::new(PgProfileRepo::new(pool.clone())),
         audiences: Arc::new(PgAudienceRepo::new(pool.clone())),
-        journeys: Arc::new(PgJourneyRepo::new(pool, journey_engine)),
     };
 
+    let outreach = outreach::Outreach::from_env()?;
+    outreach::set_enabled(&pool, outreach.is_some()).await?;
+    if let Some(outreach) = outreach {
+        tokio::spawn(outreach.run(pool));
+    }
+
+    let mut failures = 0u32;
     tracing::info!("worker consuming '{}'", pch_events::RAW_EVENTS_TOPIC);
 
     loop {
@@ -78,11 +75,20 @@ async fn main() -> anyhow::Result<()> {
                 tracing::warn!(event_id = %received.envelope.event_id, %reason, "event rejected to DLQ");
             }
             Err(e) => {
-                tracing::error!(event_id = %received.envelope.event_id, error = %e, "processing failed, will redeliver");
+                tracing::error!(event_id = %received.envelope.event_id, error = %e, "processing failed, will retry");
+                // Read this event again. Going on to the next one would
+                // commit past it, and it would never be processed.
+                failures += 1;
+                tokio::time::sleep(Duration::from_secs(1 << failures.min(5))).await;
+                if let Err(e) = consumer.rewind(&received) {
+                    // Nothing was committed, so a restart reads it again.
+                    anyhow::bail!("could not go back to a failed event: {e}");
+                }
                 continue;
             }
         }
 
+        failures = 0;
         if let Err(e) = consumer.commit(&received) {
             tracing::error!("failed to commit offset: {e}");
         }

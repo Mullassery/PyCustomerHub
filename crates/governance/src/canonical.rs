@@ -3,7 +3,7 @@
 //! This is the Rust port of pyconsent's validator and evaluator (the same
 //! code PyTagShield uses), applied when `PCH_CONSENT_MODE=canonical`. The CMP
 //! decides; PyCustomerHub keeps the history of its records per profile and
-//! checks activations and journey sends against the latest ones. A test runs
+//! checks activations and PyOutreach messages against the latest ones. A test runs
 //! pyconsent's conformance vectors (`tests/fixtures/consent-vectors.v1.json`).
 
 use std::collections::BTreeMap;

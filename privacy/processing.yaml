@@ -41,15 +41,16 @@ processing_activities:
     # controller's.
     dpia: {reference: "TODO(controller): DPIA for profile unification"}
 
-  - id: pch_activation_and_journeys
+  - id: pch_activation
     repository: PyCustomerHub
     controller: "TODO(controller): who deploys PyCustomerHub"
     description: >-
-      Audiences and journeys send profiles to destinations. Every send passes
+      Audiences send profiles to destinations, and changes to PyOutreach when it
+      is connected (events, audience entries and exits, merges, erasures). Every send passes
       the governance policy and the consent gate (the most restrictive
       consent.v1 record across merged subjects); restricted or objecting
       profiles are blocked. `api retention` applies the pch_activation_logs
-      retention plan to activation and journey logs, sent messages,
+      retention plan to activation logs, unsent PyOutreach notices,
       membership events and PyReverseETL staging
       (privacy/retention-targets-activation.yaml).
     data_categories: [direct_identifier, online_identifier, inferred]
@@ -57,7 +58,7 @@ processing_activities:
     purposes: [advertising, marketing_email, personalization]
     legal_basis: {type: consent}
     sources: [PyCustomerHub profiles]
-    destinations: [webhooks, HubSpot, Klaviyo, PyReverseETL]
+    destinations: [webhooks, HubSpot, Klaviyo, PyReverseETL, PyOutreach]
     recipients: [HubSpot, Klaviyo]
     processors:
       - {name: "TODO(controller): hosting provider", dpa_reference: "TODO(controller)"}

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use rdkafka::config::ClientConfig;
 use rdkafka::consumer::{CommitMode, Consumer, StreamConsumer};
 use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
@@ -44,6 +46,17 @@ impl EventConsumer {
             partition: msg.partition(),
             offset: msg.offset(),
         })
+    }
+
+    /// Makes `received` the next event read from its partition again.
+    pub fn rewind(&self, received: &ReceivedEvent) -> Result<(), EventsError> {
+        self.consumer.seek(
+            &received.topic,
+            received.partition,
+            Offset::Offset(received.offset),
+            Duration::from_secs(10),
+        )?;
+        Ok(())
     }
 
     pub fn commit(&self, received: &ReceivedEvent) -> Result<(), EventsError> {

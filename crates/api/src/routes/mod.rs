@@ -1,17 +1,14 @@
 mod audiences;
-mod channels;
 mod dead_letter;
 mod destinations;
 mod events;
 mod governance;
 mod health;
-mod journeys;
 mod merge_policies;
 mod mixins;
 mod namespaces;
 mod profiles;
 mod schemas;
-mod templates;
 
 use axum::middleware;
 use axum::routing::{get, post};
@@ -81,10 +78,6 @@ pub fn router(state: AppState) -> Router {
             post(governance::put_consent_record),
         )
         .route(
-            "/profiles/:id/journeys",
-            get(journeys::get_profile_journeys),
-        )
-        .route(
             "/schemas",
             get(schemas::list_schemas).post(schemas::create_schema),
         )
@@ -125,27 +118,8 @@ pub fn router(state: AppState) -> Router {
             get(governance::list_policies).post(governance::create_policy),
         )
         .route("/consent", post(governance::record_consent))
+        .route("/consent/decisions", post(governance::consent_decision))
         .route("/policy-simulate", post(governance::policy_simulate))
-        .route(
-            "/channels",
-            get(channels::list_channels).post(channels::create_channel),
-        )
-        .route(
-            "/templates",
-            get(templates::list_templates).post(templates::create_template),
-        )
-        .route(
-            "/journeys",
-            get(journeys::list_journeys).post(journeys::create_journey),
-        )
-        .route("/journeys/:id", get(journeys::get_journey))
-        .route("/journeys/:id/runs", get(journeys::get_journey_runs))
-        .route("/journeys/:id/start", post(journeys::start_journey))
-        .route("/journey-runs/:id/events", get(journeys::get_run_events))
-        .route(
-            "/contact-policies",
-            get(journeys::list_contact_policies).post(journeys::create_contact_policy),
-        )
         .layer(middleware::from_fn_with_state(
             state.auth.clone(),
             auth::require,

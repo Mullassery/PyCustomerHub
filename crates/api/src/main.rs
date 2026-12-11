@@ -15,18 +15,15 @@ use std::sync::Arc;
 use sqlx::postgres::PgPoolOptions;
 
 use pch_audiences::PgAudienceRepo;
-use pch_channels::{PgChannelRepo, WebhookChannelAdapter};
 use pch_connectors::{HubspotConnector, KlaviyoConnector, PgConnectorRepo, WebhookConnector};
 use pch_events::EventProducer;
 use pch_governance::PgGovernanceRepo;
 use pch_identity::PgIdentityRepo;
-use pch_journeys::{Engine as JourneyEngine, PgJourneyRepo};
 use pch_merge_policy::PgMergePolicyRepo;
 use pch_mixins::PgMixinRepo;
 use pch_namespaces::PgNamespaceRepo;
 use pch_profile::PgProfileRepo;
 use pch_schema_registry::PgSchemaRepo;
-use pch_templates::PgTemplateRepo;
 
 use state::AppState;
 
@@ -85,18 +82,6 @@ async fn main() -> anyhow::Result<()> {
         webhook: Arc::new(WebhookConnector::new()),
         hubspot: Arc::new(HubspotConnector::new()),
         klaviyo: Arc::new(KlaviyoConnector::new()),
-        channels: Arc::new(PgChannelRepo::new(pool.clone())),
-        templates: Arc::new(PgTemplateRepo::new(pool.clone())),
-        journeys: Arc::new(PgJourneyRepo::new(
-            pool.clone(),
-            JourneyEngine {
-                pool: pool.clone(),
-                profiles: Arc::new(PgProfileRepo::new(pool.clone())),
-                templates: Arc::new(PgTemplateRepo::new(pool.clone())),
-                channels: Arc::new(PgChannelRepo::new(pool.clone())),
-                channel_adapter: Arc::new(WebhookChannelAdapter::new()),
-            },
-        )),
         auth: auth::ApiKeyAuth::from_env(),
         http_write_keys: http_source::HttpWriteKeys::from_env(),
         squid_workspaces: squid_crm_source::SquidWorkspaces::from_env(),

@@ -58,7 +58,12 @@ fn paths() -> Value {
         ),
         ("/v1/alias", "alias", "tracking", "Alias two identifiers"),
         ("/v1/batch", "batch", "tracking", "Track a batch of events"),
-        ("/v1/squid-crm", "squid_crm", "tracking", "Squid-CRM webhook (also accepted at /v1/squid)"),
+        (
+            "/v1/squid-crm",
+            "squid_crm",
+            "tracking",
+            "Squid-CRM webhook (also accepted at /v1/squid)",
+        ),
         (
             "/events",
             "post_event",
@@ -99,34 +104,16 @@ fn paths() -> Value {
         ),
         ("/consent", "record_consent", "governance", "Record consent"),
         (
+            "/consent/decisions",
+            "consent_decision",
+            "governance",
+            "May this action be taken for this profile right now?",
+        ),
+        (
             "/policy-simulate",
             "policy_simulate",
             "governance",
             "Simulate a policy",
-        ),
-        (
-            "/channels",
-            "channels",
-            "channels",
-            "List or create channels",
-        ),
-        (
-            "/templates",
-            "templates",
-            "templates",
-            "List or create templates",
-        ),
-        (
-            "/journeys",
-            "journeys",
-            "journeys",
-            "List or create journeys",
-        ),
-        (
-            "/contact-policies",
-            "contact_policies",
-            "journeys",
-            "List or create contact policies",
         ),
     ] {
         let body = !matches!(
@@ -138,15 +125,13 @@ fn paths() -> Value {
                 | "/destinations"
                 | "/policies"
                 | "/consent"
+                | "/consent/decisions"
                 | "/policy-simulate"
-                | "/channels"
-                | "/templates"
-                | "/journeys"
-                | "/contact-policies"
         );
         let method = if path.starts_with("/v1/")
             || path == "/events"
             || path == "/consent"
+            || path == "/consent/decisions"
             || path == "/policy-simulate"
         {
             post(id, tag, summary, true)
@@ -210,12 +195,6 @@ fn paths() -> Value {
             "Fetch profile consent",
         ),
         (
-            "/profiles/{id}/journeys",
-            "profile_journeys",
-            "journeys",
-            "List profile journeys",
-        ),
-        (
             "/schemas/{name}/{version}",
             "get_schema",
             "schemas",
@@ -238,24 +217,6 @@ fn paths() -> Value {
             "audience_members",
             "audiences",
             "List audience members",
-        ),
-        (
-            "/journeys/{id}",
-            "get_journey",
-            "journeys",
-            "Fetch a journey",
-        ),
-        (
-            "/journeys/{id}/runs",
-            "journey_runs",
-            "journeys",
-            "List journey runs",
-        ),
-        (
-            "/journey-runs/{id}/events",
-            "run_events",
-            "journeys",
-            "List run events",
         ),
     ] {
         paths.insert(path.into(), get(id, tag, summary));
@@ -296,12 +257,6 @@ fn paths() -> Value {
             "activate_reverse_etl",
             "activation",
             "Activate via reverse ETL",
-        ),
-        (
-            "/journeys/{id}/start",
-            "start_journey",
-            "journeys",
-            "Start a journey",
         ),
     ] {
         paths.insert(path.into(), post(id, tag, summary, true));
@@ -348,7 +303,7 @@ mod tests {
             "/events",
             "/profiles/{id}",
             "/audiences",
-            "/journeys",
+            "/consent/decisions",
             "/openapi.json",
         ] {
             assert!(paths.contains_key(path), "missing {path}");

@@ -8,7 +8,7 @@ An open-source, event-driven Customer Data & Engagement Platform (CDP) built in 
 
 ## What it is
 
-PyCustomerHub is a self-hosted CDP and engagement platform that implements the full collection-to-activation pipeline: ingestion → schema validation → mixin composition → identity resolution → merge policy → profile projection → real-time audience evaluation → governed activation → durable journeys with templated sends. It accepts both native OCDS envelopes (`POST /events`) and a common tracking HTTP contract (`/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, `/v1/batch`), runs on Postgres + Kafka (Redpanda) with no external accounts, ships client SDKs for web, iOS, Android, JS, and Python, and provides a Next.js viewer UI. Activation uses a shared retry/backoff/rate-limit policy. The pipeline is real, wired, and integration-tested end to end — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precisely what is built vs. deferred at each layer.
+PyCustomerHub is a self-hosted CDP that implements the full collection-to-activation pipeline: ingestion → schema validation → mixin composition → identity resolution → merge policy → profile projection → real-time audience evaluation → governed activation. Customer journeys and messages are run by [PyOutreach](docs/PYOUTREACH.md), which this feeds. It accepts both native OCDS envelopes (`POST /events`) and a common tracking HTTP contract (`/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, `/v1/batch`), runs on Postgres + Kafka (Redpanda) with no external accounts, ships client SDKs for web, iOS, Android, JS, and Python, and provides a Next.js viewer UI. Activation uses a shared retry/backoff/rate-limit policy. The pipeline is real, wired, and integration-tested end to end — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precisely what is built vs. deferred at each layer.
 
 ## Features / Highlights
 
@@ -16,21 +16,21 @@ PyCustomerHub is a self-hosted CDP and engagement platform that implements the f
 - **Merge policy across sources** — when the CRM and the web, iOS and Android streams disagree, a per-tenant policy decides per field (source priority with `@crm`/`@streaming` groups, latest or earliest by event time, most trusted source, or per-field rules); by default the CRM wins. Empty values never erase real ones, every disagreement is recorded, and an identified anonymous session's attributes, events and audience memberships are folded into the unified profile. See [docs/MERGE_POLICY.md](docs/MERGE_POLICY.md). Verified live on real event sequences (correct merges, no false merges).
 - **Real-time audiences** — rule-based definitions with attribute, event-occurrence, and temporal conditions, evaluated synchronously against streaming events; append-only membership history.
 - **Governance-first activation** — label-based deny-list policies (e.g. `Deny(PII, ADVERTISING)`), destination capability checks, an append-only consent ledger, and a policy simulator that reuses the real evaluation primitives.
-- **Durable journeys** — a flat-node-graph engine (Wait/Condition/Action/Split/End) with Postgres-backed durable run state and a poller that resumes runs across a restart; templated webhook sends.
+- **Journeys through PyOutreach** — resolved events, audience entries and exits, merges and erasures are sent to [PyOutreach](docs/PYOUTREACH.md) in signed notices that survive restarts, and PyOutreach asks this service for consent before each message.
 - **Measured single-node ingestion** — live ingestion measured at ~156 events/sec (sequential, single connection) on the reference machine; zero external accounts to stand up.
 - **Client SDKs** — `@pycustomerhub/web` (queued, retrying, `sendBeacon` flush), `sdk/ios` (Swift, build-verified), `sdk/js` and `sdk/python` (same core scope), `sdk/android` (written, not yet build-verified), plus a Cloudflare Workers edge ingestion gateway for CORS.
-- **HTTP tracking-source compatibility** — `/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, and `/v1/batch` accept the common analytics HTTP shape, so existing client instrumentation can point at PyCustomerHub without being rewritten. Write keys map to tenants; messages are translated into OCDS and run through the same identity/audience/journey pipeline.
+- **HTTP tracking-source compatibility** — `/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, and `/v1/batch` accept the common analytics HTTP shape, so existing client instrumentation can point at PyCustomerHub without being rewritten. Write keys map to tenants; messages are translated into OCDS and run through the same identity and audience pipeline.
 - **Signed CRM webhooks** — `/v1/squid-crm` (also `/v1/squid`) verifies Squid-CRM envelope v1 HMAC signatures, maps workspace IDs to tenants, registers object-specific schemas, and preserves record context. Person names/emails/phones update the standard mixins; other objects stay event data.
 - **Destination connectors** — webhook, HubSpot contacts (batch upsert by email), and Klaviyo profile import, all behind the same governance/consent gate.
 - **Bulk activation** — a fourth destination kind alongside webhook/HubSpot/Klaviyo via [PyReverseETL](../PyReverseETL)'s real sync engine.
 - **Delivery policy** — every destination shares retry with capped exponential backoff for transient failures, plus optional per-destination rate limiting. Permanent config, payload, and SSRF failures fail immediately.
 - **Clear extension points** — inbound sources translate into one canonical event envelope; outbound connectors implement one small trait and inherit the shared delivery policy.
-- **API discovery** — `GET /openapi.json` returns an OpenAPI 3.1 document for the tracking, event, profile, schema, audience, activation, governance, channel, template, and journey surfaces (generic bodies).
+- **API discovery** — `GET /openapi.json` returns an OpenAPI 3.1 document for the tracking, event, profile, schema, audience, activation, and governance surfaces (generic bodies).
 
 ## Who it's for / Use cases
 
-- Engineering and data teams building a **self-hosted, local-first CDP** who want real identity resolution, audiences, consent-aware activation, and journeys without a proprietary control plane.
-- Teams with **existing tracking instrumentation** that want to keep their current `track` / `identify` calls while moving profile, audience, and journey logic into their own infrastructure.
+- Engineering and data teams building a **self-hosted, local-first CDP** who want real identity resolution, audiences, and consent-aware activation without a proprietary control plane.
+- Teams with **existing tracking instrumentation** that want to keep their current `track` / `identify` calls while moving profile and audience logic into their own infrastructure.
 - Teams evaluating a transparent, single-layer event pipeline (one Kafka topic, one worker) over a larger multi-service stack.
 - Privacy/ops-minded builders who want label-based governance, retry-aware delivery, and full activation audit logs (`sent`/`failed`/`blocked`).
 
@@ -73,8 +73,8 @@ npm run dev --workspace=ui                   # http://localhost:3000
 Set `PYCUSTOMERHUB_API_KEYS` to a JSON object mapping keys to tenant UUIDs
 (`{"key-a":"<uuid>"}`) or to objects with a role
 (`{"viewer":{"tenant_id":"<uuid>","role":"read_only"}}`); `writer` can write
-profiles/events/audiences but cannot modify destinations, policies, channels,
-templates, journeys, schemas, or mixins. Keys require
+profiles/events/audiences but cannot modify destinations, policies,
+schemas, or mixins. Keys require
 `Authorization: Bearer <key>` on every route except `/healthz`; tenant
 mismatches are rejected with `403`, and `read_only` keys can only use
 GET/HEAD/OPTIONS. The single-key `PYCUSTOMERHUB_API_KEY` (+ `_TENANT`)
@@ -83,7 +83,7 @@ behind an authenticating proxy that strips client headers: the API reads
 `X-Auth-Request-User`, `X-Auth-Request-Groups` (`pycustomerhub-admin`/`-writer`),
 and `X-Auth-Request-Tenant`. Leave all unset for local development.
 
-Before pointing this at real PII, set `PYCUSTOMERHUB_IDENTITY_HASH_PEPPER` (a random per-deployment secret) on the `api`, `worker`, and `journeys-worker` processes — it is mixed into the identity-matching hash in `crates/identity/src/hash.rs`. Leaving it unset reproduces the old unsalted behavior. See `SECURITY.md`.
+Before pointing this at real PII, set `PYCUSTOMERHUB_IDENTITY_HASH_PEPPER` (a random per-deployment secret) on the `api` and `worker` processes — it is mixed into the identity-matching hash in `crates/identity/src/hash.rs`. Leaving it unset reproduces the old unsalted behavior. See `SECURITY.md`.
 
 ## HTTP tracking source
 
@@ -196,8 +196,8 @@ PyCustomerHub has one canonical event model and two integration directions:
 
 The CMP decides consent. PyCustomerHub keeps each profile's consent history and
 checks it at the moment of use: per profile, at every audience activation and
-every journey send. A withdrawal recorded after an audience was built, or after
-a journey started, blocks the next send.
+every message PyOutreach sends (`POST /consent/decisions`). A withdrawal recorded
+after an audience was built, or after a journey started, blocks the next send.
 
 `PCH_CONSENT_MODE` selects how:
 
@@ -233,19 +233,19 @@ them under `records`, next to the legacy `current` and `history`.
 | `ANALYTICS` | `analytics` |
 | `SMS_MARKETING`, `PUSH_MARKETING`, `WHATSAPP_MARKETING` | none in the taxonomy: the legacy purpose check applies, and a withdrawn record blocks them |
 
-- **Vendor.** Set `"vendor": "meta"` in a destination's (or journey channel's)
-  config to require that vendor's consent in the record.
+- **Vendor.** Set `"vendor": "meta"` in a destination's config to require that vendor's consent in the record.
 - **Blocked reasons.** `consent_denied` and `consent_unknown`, each with
   pyconsent's reason code (`purpose_denied`, `vendor_denied`, `withdrawn`,
   `no_record`, ...), appear in the activation response, `activation_log` and
-  journey `messages_sent` (`suppressed`, `detail: consent: ...`).
+  `POST /consent/decisions`.
 - **Identity merges.** A merge moves the merged profile's CMP subjects to the
   surviving profile. That profile is then checked against every subject's
   record, so the most restrictive decision wins and a merge never widens
   consent. In legacy mode, consent events stay with their original profile.
-- **Journeys.** An email/SMS/push/WhatsApp channel (or a channel config with
-  `"action"`) is gated like an activation in both modes. Sends on other channel
-  kinds, such as an internal webhook, are not consent-gated.
+- **Messages.** PyOutreach asks `POST /consent/decisions` with
+  `{"tenant_id", "profile_id", "action"}` just before each one and gets
+  `{"allowed", "reasons"}`. `TRANSACTIONAL` needs no consent, but a restriction
+  stops it. An unknown action is refused with 400.
 - **Audiences** stay analytical: membership is not changed by consent;
   activation and sends are where consent is enforced.
 
@@ -260,10 +260,10 @@ PyCustomerHub carries out its part of GDPR data-subject requests sent by [PyDSR]
 
 | Request | What PyCustomerHub does |
 |---|---|
-| `access`, `portability` | Returns the subject's data as JSON in `data`: profile attributes, identities (namespace and source), events, consent records and events, audiences, journeys, messages and restrictions. |
+| `access`, `portability` | Returns the subject's data as JSON in `data`: profile attributes, identities (namespace and source), events, consent records and events, audiences and restrictions. |
 | `rectification` | Sets each `"<mixin_key>:<field>"` value, e.g. `"core/person@1.0:first_name": "Ada"`, on the profile and in field provenance. |
-| `erasure` | Deletes all of the subject's data in one transaction. Covers profiles, identities, events, field provenance, consent records and links, audience memberships, journey runs, messages, activation log, export staging and dead-lettered events that carry the identifiers. Then records the identity hashes in `erased_identities`. |
-| `restriction` | Art. 18: adds a processing restriction. The consent gate then blocks every activation and journey send for the profile. |
+| `erasure` | Deletes all of the subject's data in one transaction. Covers profiles, identities, events, field provenance, consent records and links, audience memberships, activation log, export staging and dead-lettered events that carry the identifiers. Then records the identity hashes in `erased_identities`, and tells PyOutreach when it is connected. |
+| `restriction` | Art. 18: adds a processing restriction. The consent gate then blocks every activation and every PyOutreach message for the profile. |
 | `objection` | Art. 21: restricts the scope `direct_marketing` (the default) or a named action. Blocks email, SMS, push, WhatsApp, personalization, advertising and third-party export. |
 
 After erasure, the worker drops any later event that carries an erased identity. It is neither stored nor dead-lettered, so an SDK retry, a source replay or a Squid-CRM webhook cannot recreate the person.
@@ -295,7 +295,7 @@ pyprivacycore retention-plan privacy/retention-targets-activation.yaml --retenti
 | Policy | Targets (deleted at or before the cutoff) |
 |---|---|
 | `pch_profiles` | `events` (by `occurred_at`), `dead_letter_events` |
-| `pch_activation_logs` | `activation_log`, `messages_sent`, `journey_run_events`, `audience_membership_events`, `pyreverseetl_export_staging` (by `created_at`) |
+| `pch_activation_logs` | `activation_log`, `outreach_outbox`, `audience_membership_events`, `pyreverseetl_export_staging` (by `created_at`) |
 
 - **Profiles are not a target.** They are kept while the person is a customer and removed by erasure.
   Deleting old events does not change a profile's merged attributes.
@@ -312,7 +312,7 @@ outcome codes only, and each run is logged in `ops_runs`.
 |---|---|
 | `api backup --dir D [--keep-days N] [--unencrypted]` | `pg_dump` (custom format) encrypted with AES-256-GCM using `PYCUSTOMERHUB_BACKUP_KEY` (32 bytes, base64: `openssl rand -base64 32`), written with mode `0600`. Deletes backups older than `--keep-days`; the newest always stays. Needs `pg_dump` on the path; the password is passed through the environment, not the command line |
 | `api restore FILE --yes` | `pg_restore --clean` in one transaction, runs migrations, then re-applies every erasure tombstone the replaced database held: profiles in the backup that match one are erased again |
-| `api config-export [--out F]` | Namespaces, schemas, mixins, merge, governance and contact policies, destinations, channels, templates, audiences and journeys as YAML (`pycustomerhub-config.v1`). Secrets (keys ending in password, secret, token, api key, access key, private key, credential) are `<redacted>`. No profiles, identities or events |
+| `api config-export [--out F]` | Namespaces, schemas, mixins, merge, and governance policies, destinations and audiences as YAML (`pycustomerhub-config.v1`). Secrets (keys ending in password, secret, token, api key, access key, private key, credential) are `<redacted>`. No profiles, identities or events |
 | `api config-import F [--dry-run]` | Upserts by `id` in one transaction. A `<redacted>` value keeps the stored one; `api_key_env: NAME` (any secret field plus `_env`) reads it from the environment. Unknown tables or columns are refused |
 | `api privacy-check [--backup-dir D] [--plan P]` | GDPR data checks below; exits `1` if any fails |
 | `api schedule F [--once \| --run NAME]` | Runs jobs from a `pycustomerhub-schedule.v1` file: forever, once for what is due (for cron), or one job now |
@@ -337,18 +337,11 @@ runs the nightly jobs. `every` takes `s`, `m`, `h` or `d`; `at: "HH:MM"`
 (UTC) pins daily jobs. A failing job is logged and does not stop the others.
 Run `api schedule` as a long-lived service next to the API.
 
-## Event-triggered journeys
+## Journeys
 
-Active journeys can now start from an ingested event type, not only audience
-entry:
-
-```json
-{ "trigger": { "type": "event", "event_type": "order.completed" } }
-```
-
-The worker matches `Trigger::Event` against the event's `event_type` after
-persisting the event and syncing audience membership, then starts a durable run
-for the resolved profile. Audience-entry triggers continue to work unchanged.
+Journeys run in PyOutreach, the only journey engine in the stack. The one that was
+here has been removed. [docs/PYOUTREACH.md](docs/PYOUTREACH.md) covers connecting
+the two, and moving journeys from an earlier version.
 
 ## Quick start
 
@@ -380,12 +373,12 @@ POST /events or /v1/* → normalize → schema validation → mixin composition 
                                                                                      ↓
                             governed activation (label + consent + capability) → retry/rate-limit → destination
                                                                                      ↓
-                                 audience-triggered journeys (durable, Postgres-backed) → templated sends
+                                 signed notices → PyOutreach (journeys and messages)
 ```
 
 - **Ingestion:** `POST /events` accepts event envelopes (schema-validated; failures go to `dead_letter_events`). `/v1/{track,identify,page,screen,group,alias,batch}` accepts the common HTTP tracking shape using write-key authentication, and `/v1/squid` accepts HMAC-signed CRM record webhooks; all paths converge on the same canonical event.
 - **Queries:** `GET /profiles/{id}`, `GET /profiles/by-identity`, `GET /profiles/{id}/events`, `GET /profiles/{id}/identity`.
-- **Manage:** `GET/POST /schemas`, `mixins`, `namespaces`, merge policies, audiences, templates, channels, journeys, and governed `POST /audiences/{id}/activate`.
+- **Manage:** `GET/POST /schemas`, `mixins`, `namespaces`, merge policies, audiences, and governed `POST /audiences/{id}/activate`.
 - **SDKs:** `sdk/js` and `sdk/python` expose the send-event/read-profile loop plus typed response shapes; `sdk/web` is the browser collection SDK. When the API runs with key auth, pass the key: `new PyCustomerHubClient({ baseUrl, apiKey })` in JS (sent as `Authorization: Bearer`; a custom `fetch` can be injected for tests or edge runtimes).
 - The `ui/` Next.js viewer uses Server Components/Actions only — no client-side calls to `pch-api`, so no CORS layer is needed.
 
@@ -461,9 +454,10 @@ No dates or guarantees — this is the integration-first order of work, not a pr
 
 ## Documentation
 
+- [docs/PYOUTREACH.md](docs/PYOUTREACH.md) — connecting PyOutreach, which runs the journeys
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — reference architecture, phase-by-phase, what's real vs. deferred
 - [docs/OCDS.md](docs/OCDS.md) — the canonical data model
-- [docs/architecture/README.md](docs/architecture/README.md) — data-flow and journey-durability diagrams
+- [docs/architecture/README.md](docs/architecture/README.md) — data-flow diagram
 - [docs/internal/ROADMAP_HONEST.md](docs/internal/ROADMAP_HONEST.md) — status buckets, technical debt, security findings
 - [SECURITY.md](SECURITY.md) — current security posture and how to report a vulnerability
 - [CONTRIBUTING.md](CONTRIBUTING.md) — dev setup, test commands, PR expectations

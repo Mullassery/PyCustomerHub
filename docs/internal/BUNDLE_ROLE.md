@@ -3,8 +3,8 @@
 This repository is part of the **MarTech customer-data loop** bundle. Portfolio-level rationale,
 reuse map, and phases are in [`Mullassery/BUNDLES.md`](../Mullassery/blob/main/BUNDLES.md).
 
-- **Role:** Ingestion, identity, audiences, governance, journeys
-- **Upstream/downstream:** PyReverseETL (bulk activation), ClusterAudienceKit (segments), StatGuardian (quality)
+- **Role:** Ingestion, identity, audiences, governance (journeys belong to PyOutreach)
+- **Upstream/downstream:** PyOutreach (journeys and messages), PyReverseETL (bulk activation), ClusterAudienceKit (segments), StatGuardian (quality)
 - **Next integration step:** Verify HubSpot/Klaviyo against live sandboxes; add auth/tenant isolation; accept segments from ClusterAudienceKit.
 - **Non-goal:** Build segmentation or crawling inside the CDP.
 
