@@ -337,11 +337,28 @@ runs the nightly jobs. `every` takes `s`, `m`, `h` or `d`; `at: "HH:MM"`
 (UTC) pins daily jobs. A failing job is logged and does not stop the others.
 Run `api schedule` as a long-lived service next to the API.
 
-## Journeys
+## Journeys: PyOutreach owns them
 
-Journeys run in PyOutreach, the only journey engine in the stack. The one that was
-here has been removed. [docs/PYOUTREACH.md](docs/PYOUTREACH.md) covers connecting
-the two, and moving journeys from an earlier version.
+PyCustomerHub knows who the customer is. [PyOutreach](https://github.com/Mullassery/PyOutreach)
+decides what happens next, and is the only journey engine in the stack. The one
+that was here has been removed.
+
+| Capability | Owner |
+|---|---|
+| Identity resolution | PyCustomerHub |
+| Unified profiles | PyCustomerHub |
+| Schemas and mixins (XDM-like) | PyCustomerHub |
+| Merge policies | PyCustomerHub |
+| Real-time audiences | PyCustomerHub |
+| Consent decisions | PyCustomerHub |
+| Journey orchestration | PyOutreach |
+| Message execution | PyOutreach |
+| Email templates | PyOutreach |
+| Journey analytics | PyOutreach |
+
+PyOutreach reads profiles and consent decisions from this service's API and keeps
+no copy of them. [docs/PYOUTREACH.md](docs/PYOUTREACH.md) gives the contract, how
+to connect the two, and how to move journeys from an earlier version.
 
 ## Quick start
 

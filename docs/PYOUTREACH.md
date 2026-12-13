@@ -1,6 +1,32 @@
 # PyOutreach
 
-[PyOutreach](https://github.com/Mullassery/PyOutreach) runs customer journeys and sends their messages. PyCustomerHub owns profiles, identity, events, audiences and consent.
+[PyOutreach](https://github.com/Mullassery/PyOutreach) runs customer journeys and sends their messages. PyCustomerHub owns profiles, identity, events, audiences and consent. PyCustomerHub knows who the customer is; PyOutreach decides what happens next.
+
+## Who owns what
+
+| Capability | Owner |
+|---|---|
+| Identity resolution | PyCustomerHub |
+| Unified profiles | PyCustomerHub |
+| Schemas and mixins (XDM-like) | PyCustomerHub |
+| Merge policies | PyCustomerHub |
+| Real-time audiences | PyCustomerHub |
+| Consent decisions | PyCustomerHub |
+| Journey orchestration | PyOutreach |
+| Message execution | PyOutreach |
+| Email templates | PyOutreach |
+| Journey analytics | PyOutreach |
+
+## What PyOutreach reads
+
+PyOutreach keeps no second profile store when it is connected. It asks, at the moment it needs the answer:
+
+| Call | Used for | Answer |
+|---|---|---|
+| `GET /profiles/{id}?tenant_id=` | Personalising a message, journey conditions | The profile's `mixins`. PyOutreach checks `tenant_id` matches and treats 404 as no profile |
+| `POST /consent/decisions` with `tenant_id`, `profile_id`, `action` | Before every message | `allowed` and `reasons`. Transactional messages need no consent, but a processing restriction still stops them |
+
+Both use a `writer` API key for the tenant. Only PyOutreach run without `PYOUTREACH_HUB_URL` keeps customers of its own.
 
 ## Connect
 
