@@ -11,6 +11,9 @@ duplicate.
 
 ### Removed
 
+- Direct audience notices to PyOutreach. Audience entries and exits reach it
+  only through PyReverseETL and the `pyoutreach_audience_changes` view.
+  Migration 0025 drops the trigger and the audience notices still queued.
 - The journey engine: the `journeys`, `journeys-worker`, `channels` and
   `templates` crates, their routes (`/journeys`, `/journey-runs`, `/channels`,
   `/templates`, `/contact-policies`, `/profiles/{id}/journeys`), UI pages, SDK

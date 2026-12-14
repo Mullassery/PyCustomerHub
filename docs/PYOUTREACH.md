@@ -17,9 +17,9 @@ PyCustomerHub ──audience changes──▶ PyReverseETL ──signed webhook,
 | 3 | PyOutreach → PyCustomerHub | Profile and consent | `GET /profiles/{id}`, `POST /consent/decisions`, when a message is about to go |
 | — | PyCustomerHub → PyOutreach | Events, merges, erasures | Signed notices from the worker (`PCH_OUTREACH_URL`) |
 
-PyReverseETL is the route for audiences. The direct notices carry what the view
-does not: events that trigger journeys, and merges and erasures that must reach
-PyOutreach at once.
+PyReverseETL is the only route for audiences. The direct notices carry what the
+view does not: events that trigger journeys, and merges and erasures that must
+reach PyOutreach at once.
 
 ## Who owns what
 
@@ -76,7 +76,7 @@ On PyOutreach, set `PYOUTREACH_HUB_URL` and `PYOUTREACH_HUB_API_KEY` (a `writer`
 
 ## What PyOutreach is told
 
-Every accepted event, merge and erasure, for all tenants. Audience entries and exits are sent too; PyOutreach ignores any it has already had from PyReverseETL. An event is sent as its id, type, time and `data`, without its identity claims or context.
+Every accepted event, merge and erasure, for all tenants. Audience entries and exits are not sent this way (migration `0025`): without PyReverseETL, PyOutreach hears of none. An event is sent as its id, type, time and `data`, without its identity claims or context.
 
 Notices wait in `outreach_outbox` until PyOutreach accepts them, so neither side has to be up. One that PyOutreach refuses as invalid stays there with `failed_at` and `last_error` set.
 
