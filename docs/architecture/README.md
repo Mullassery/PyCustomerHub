@@ -42,7 +42,7 @@ flowchart TD
         Governance["governance:<br/>label policy + consent check<br/>per profile"]
         Webhook["connectors: webhook<br/>(one real transport)"]
         ReverseETL["PyReverseETL bulk sync<br/>(consent checked, label policy NOT re-run)"]
-        Notices["worker: signed notices<br/>events, audiences, merges, erasures"]
+        Notices["worker: signed notices<br/>events, merges, erasures"]
         Outreach["PyOutreach<br/>(separate service)<br/>journeys and messages"]
     end
 
@@ -61,6 +61,8 @@ flowchart TD
 
     Postgres --> Governance --> Webhook
     Postgres --> Governance --> ReverseETL
+    Postgres -->|pyoutreach_audience_changes view| ReverseETL
+    ReverseETL -->|audience changes: webhook, retries, DLQ| Outreach
     Postgres --> Notices --> Outreach
     Outreach -->|profile and consent lookups| QueryEP
 

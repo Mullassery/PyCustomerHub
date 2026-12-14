@@ -8,7 +8,7 @@ An open-source, event-driven Customer Data & Engagement Platform (CDP) built in 
 
 ## What it is
 
-PyCustomerHub is a self-hosted CDP that implements the full collection-to-activation pipeline: ingestion → schema validation → mixin composition → identity resolution → merge policy → profile projection → real-time audience evaluation → governed activation. Customer journeys and messages are run by [PyOutreach](docs/PYOUTREACH.md), which this feeds. It accepts both native OCDS envelopes (`POST /events`) and a common tracking HTTP contract (`/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, `/v1/batch`), runs on Postgres + Kafka (Redpanda) with no external accounts, ships client SDKs for web, iOS, Android, JS, and Python, and provides a Next.js viewer UI. Activation uses a shared retry/backoff/rate-limit policy. The pipeline is real, wired, and integration-tested end to end — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precisely what is built vs. deferred at each layer.
+PyCustomerHub is a self-hosted CDP that implements the full collection-to-activation pipeline: ingestion → schema validation → mixin composition → identity resolution → merge policy → profile projection → real-time audience evaluation → governed activation. Customer journeys and messages are run by [PyOutreach](docs/PYOUTREACH.md); audiences reach it through [PyReverseETL](https://github.com/Mullassery/PyReverseETL). It accepts both native OCDS envelopes (`POST /events`) and a common tracking HTTP contract (`/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, `/v1/batch`), runs on Postgres + Kafka (Redpanda) with no external accounts, ships client SDKs for web, iOS, Android, JS, and Python, and provides a Next.js viewer UI. Activation uses a shared retry/backoff/rate-limit policy. The pipeline is real, wired, and integration-tested end to end — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precisely what is built vs. deferred at each layer.
 
 ## Features / Highlights
 
@@ -16,13 +16,13 @@ PyCustomerHub is a self-hosted CDP that implements the full collection-to-activa
 - **Merge policy across sources** — when the CRM and the web, iOS and Android streams disagree, a per-tenant policy decides per field (source priority with `@crm`/`@streaming` groups, latest or earliest by event time, most trusted source, or per-field rules); by default the CRM wins. Empty values never erase real ones, every disagreement is recorded, and an identified anonymous session's attributes, events and audience memberships are folded into the unified profile. See [docs/MERGE_POLICY.md](docs/MERGE_POLICY.md). Verified live on real event sequences (correct merges, no false merges).
 - **Real-time audiences** — rule-based definitions with attribute, event-occurrence, and temporal conditions, evaluated synchronously against streaming events; append-only membership history.
 - **Governance-first activation** — label-based deny-list policies (e.g. `Deny(PII, ADVERTISING)`), destination capability checks, an append-only consent ledger, and a policy simulator that reuses the real evaluation primitives.
-- **Journeys through PyOutreach** — resolved events, audience entries and exits, merges and erasures are sent to [PyOutreach](docs/PYOUTREACH.md) in signed notices that survive restarts, and PyOutreach asks this service for consent before each message.
+- **Journeys through PyReverseETL and PyOutreach** — audience changes flow PyCustomerHub → [PyReverseETL](https://github.com/Mullassery/PyReverseETL) → [PyOutreach](docs/PYOUTREACH.md), and PyOutreach asks this service for profiles and consent before each message. Real-time events, merges and erasures go to PyOutreach directly in signed notices that survive restarts.
 - **Measured single-node ingestion** — live ingestion measured at ~156 events/sec (sequential, single connection) on the reference machine; zero external accounts to stand up.
 - **Client SDKs** — `@pycustomerhub/web` (queued, retrying, `sendBeacon` flush), `sdk/ios` (Swift, build-verified), `sdk/js` and `sdk/python` (same core scope), `sdk/android` (written, not yet build-verified), plus a Cloudflare Workers edge ingestion gateway for CORS.
 - **HTTP tracking-source compatibility** — `/v1/track`, `/v1/identify`, `/v1/page`, `/v1/screen`, `/v1/group`, `/v1/alias`, and `/v1/batch` accept the common analytics HTTP shape, so existing client instrumentation can point at PyCustomerHub without being rewritten. Write keys map to tenants; messages are translated into OCDS and run through the same identity and audience pipeline.
 - **Signed CRM webhooks** — `/v1/squid-crm` (also `/v1/squid`) verifies Squid-CRM envelope v1 HMAC signatures, maps workspace IDs to tenants, registers object-specific schemas, and preserves record context. Person names/emails/phones update the standard mixins; other objects stay event data.
 - **Destination connectors** — webhook, HubSpot contacts (batch upsert by email), and Klaviyo profile import, all behind the same governance/consent gate.
-- **Bulk activation** — a fourth destination kind alongside webhook/HubSpot/Klaviyo via [PyReverseETL](../PyReverseETL)'s real sync engine.
+- **Bulk activation** — a fourth destination kind alongside webhook/HubSpot/Klaviyo via [PyReverseETL](https://github.com/Mullassery/PyReverseETL)'s real sync engine.
 - **Delivery policy** — every destination shares retry with capped exponential backoff for transient failures, plus optional per-destination rate limiting. Permanent config, payload, and SSRF failures fail immediately.
 - **Clear extension points** — inbound sources translate into one canonical event envelope; outbound connectors implement one small trait and inherit the shared delivery policy.
 - **API discovery** — `GET /openapi.json` returns an OpenAPI 3.1 document for the tracking, event, profile, schema, audience, activation, and governance surfaces (generic bodies).
@@ -342,6 +342,22 @@ Run `api schedule` as a long-lived service next to the API.
 PyCustomerHub knows who the customer is. [PyOutreach](https://github.com/Mullassery/PyOutreach)
 decides what happens next, and is the only journey engine in the stack. The one
 that was here has been removed.
+
+```
+PyCustomerHub ──audience changes──▶ PyReverseETL ──signed webhook, retries, DLQ, replay──▶ PyOutreach
+      ▲                                                                                       │
+      └──────────────── profile and consent lookups (read on demand, never copied) ──────────┘
+```
+
+1. **PyCustomerHub** resolves identity, builds profiles and evaluates audiences.
+   Every entry and exit is a row in the `pyoutreach_audience_changes` view.
+2. **PyReverseETL** syncs that view incrementally to PyOutreach's webhook, with
+   retries, a dead-letter queue and replay.
+3. **PyOutreach** starts and exits journeys, and reads profiles and consent
+   decisions back from PyCustomerHub at the moment it sends.
+
+Real-time events, merges and erasures, which the view does not carry, go from
+PyCustomerHub to PyOutreach directly as signed notices.
 
 | Capability | Owner |
 |---|---|

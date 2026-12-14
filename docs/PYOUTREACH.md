@@ -2,6 +2,25 @@
 
 [PyOutreach](https://github.com/Mullassery/PyOutreach) runs customer journeys and sends their messages. PyCustomerHub owns profiles, identity, events, audiences and consent. PyCustomerHub knows who the customer is; PyOutreach decides what happens next.
 
+## How data flows
+
+```
+PyCustomerHub ──audience changes──▶ PyReverseETL ──signed webhook, retries, DLQ, replay──▶ PyOutreach
+      ▲                                                                                       │
+      └──────────────── profile and consent lookups (read on demand, never copied) ──────────┘
+```
+
+| Step | From → to | What | How |
+|---|---|---|---|
+| 1 | PyCustomerHub → PyReverseETL | Audience entries and exits | PyReverseETL reads the `pyoutreach_audience_changes` view |
+| 2 | PyReverseETL → PyOutreach | The same rows | Webhook to `/v1/sources/pyreverseetl/audience-changes`, with retries, DLQ and replay |
+| 3 | PyOutreach → PyCustomerHub | Profile and consent | `GET /profiles/{id}`, `POST /consent/decisions`, when a message is about to go |
+| — | PyCustomerHub → PyOutreach | Events, merges, erasures | Signed notices from the worker (`PCH_OUTREACH_URL`) |
+
+PyReverseETL is the route for audiences. The direct notices carry what the view
+does not: events that trigger journeys, and merges and erasures that must reach
+PyOutreach at once.
+
 ## Who owns what
 
 | Capability | Owner |
@@ -28,7 +47,23 @@ PyOutreach keeps no second profile store when it is connected. It asks, at the m
 
 Both use a `writer` API key for the tenant. Only PyOutreach run without `PYOUTREACH_HUB_URL` keeps customers of its own.
 
-## Connect
+## Audiences: through PyReverseETL
+
+```bash
+pyreverseetl create-workflow audiences "Audience changes" postgres pyoutreach_audience_changes \
+  --source-config '{"host": "db", "port": 5432, "database": "pch", "username": "reader", "password": "..."}'
+pyreverseetl create-activation to_pyoutreach audiences webhook \
+  --dest-config '{"url": "https://outreach.example/v1/sources/pyreverseetl/audience-changes", "auth": {"type": "bearer", "token": "<ingest key>"}}'
+pyreverseetl execute to_pyoutreach --idempotency-store sent.db --dlq-store dlq.db
+```
+
+Run `execute` on a schedule. For the first load of an existing audience, add
+`?seed=true` to the URL: members are recorded and no journey starts. PyOutreach
+orders changes per customer and audience, so a resend or an older row never
+undoes a newer one. The view is defined in PyOutreach's
+[`docs/pyreverseetl_source.sql`](https://github.com/Mullassery/PyOutreach/blob/main/docs/pyreverseetl_source.sql).
+
+## Connect the direct notices
 
 On PyCustomerHub's worker:
 
@@ -41,11 +76,11 @@ On PyOutreach, set `PYOUTREACH_HUB_URL` and `PYOUTREACH_HUB_API_KEY` (a `writer`
 
 ## What PyOutreach is told
 
-Every accepted event, audience entry and exit, merge and erasure, for all tenants. An event is sent as its id, type, time and `data`, without its identity claims or context.
+Every accepted event, merge and erasure, for all tenants. Audience entries and exits are sent too; PyOutreach ignores any it has already had from PyReverseETL. An event is sent as its id, type, time and `data`, without its identity claims or context.
 
 Notices wait in `outreach_outbox` until PyOutreach accepts them, so neither side has to be up. One that PyOutreach refuses as invalid stays there with `failed_at` and `last_error` set.
 
-Only changes made after connecting are sent. To load the people already in an audience, sync the `pyoutreach_audience_changes` view with PyReverseETL, using `?seed=true`. That view can also replace the audience notices for good.
+Only changes made after connecting are sent. People already in an audience reach PyOutreach through the PyReverseETL seed load above.
 
 ## Moving from the engine that was here
 
