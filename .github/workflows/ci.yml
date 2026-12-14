@@ -21,7 +21,7 @@ jobs:
       PGPASSWORD: postgres
       PCH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Apply the migrations
         run: for f in migrations/*.sql; do psql -qX -v ON_ERROR_STOP=1 -1 -f "$f"; done
@@ -57,7 +57,7 @@ jobs:
     name: JS (SDK/web/gateway typecheck+test, UI typecheck + build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Node
         uses: actions/setup-node@v4
@@ -90,7 +90,7 @@ jobs:
     name: sdk/python (pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Python
         uses: actions/setup-python@v5
@@ -115,7 +115,7 @@ jobs:
       run:
         working-directory: sdk/ios
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # macos-15's default-selected Xcode doesn't always bundle the
       # Testing module (Tests/PyCustomerHubAnalyticsTests uses
