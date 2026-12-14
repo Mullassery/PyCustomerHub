@@ -9,6 +9,8 @@ duplicate.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
 ### Removed
 
 - Direct audience notices to PyOutreach. Audience entries and exits reach it

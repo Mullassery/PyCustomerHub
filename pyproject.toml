@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pycustomerhub"
-version = "0.8.1"
+version = "0.9.0"
 description = "Python client SDK for PyCustomerHub, an open-source event-driven Customer Data & Engagement Platform"
 readme = "sdk/python/README.md"
 license = "Apache-2.0"
