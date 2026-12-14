@@ -31,7 +31,7 @@ body:
     id: crate-or-detail
     attributes:
       label: Specific crate/package (if applicable)
-      placeholder: e.g. crates/journeys, sdk/python
+      placeholder: e.g. crates/audiences, sdk/python
   - type: textarea
     id: what-happened
     attributes:
@@ -49,7 +49,7 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Include exact commands run (e.g. `cargo test -p pch-journeys`, `npm run test --workspace=sdk/web`).
+      description: Include exact commands run (e.g. `cargo test -p pch-audiences`, `npm run test --workspace=sdk/web`).
       placeholder: |
         1.
         2.

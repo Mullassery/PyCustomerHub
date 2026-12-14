@@ -167,8 +167,8 @@ The JS SDK has `registerMergePolicy`, `getActiveMergePolicy` and
   profiles are not recomputed; replaying events through the worker does that.
 - Only the winning value and recorded conflicts are kept, not every value
   ever observed for a field.
-- Journey runs already started for a merged profile are not moved to the
-  survivor.
+- Running journeys move to the survivor in PyOutreach, which is told about each
+  merge when it is connected.
 - Splitting a profile (`POST /profiles/{id}/split`) still moves only the
   identity link, not field values.
 

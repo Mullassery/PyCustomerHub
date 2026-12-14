@@ -5,10 +5,9 @@ use sqlx::PgPool;
 use thiserror::Error;
 use uuid::Uuid;
 
-use pch_audiences::{AudienceError, AudienceRepo, MembershipKind};
+use pch_audiences::{AudienceError, AudienceRepo};
 use pch_core::{EventEnvelope, MixinRef};
 use pch_identity::{IdentityError, IdentityRepo};
-use pch_journeys::{JourneyError, JourneyRepo};
 use pch_merge_policy::{MergePolicyRepo, MergePolicyRepoError};
 use pch_mixins::{validate_mixin_fields, MixinError, MixinRepo};
 use pch_profile::{Observation, ProfileError, ProfileRepo};
@@ -32,9 +31,27 @@ pub enum WorkerError {
     #[error(transparent)]
     Audience(#[from] AudienceError),
     #[error(transparent)]
-    Journey(#[from] JourneyError),
-    #[error(transparent)]
     Db(#[from] sqlx::Error),
+}
+
+impl WorkerError {
+    /// Postgres refused the event's own values (SQLSTATE class 22), such as a
+    /// NUL character in text. Trying again cannot help.
+    fn is_bad_data(&self) -> bool {
+        let db = match self {
+            WorkerError::Schema(SchemaError::Db(e))
+            | WorkerError::Mixin(MixinError::Db(e))
+            | WorkerError::Identity(IdentityError::Db(e))
+            | WorkerError::MergePolicy(MergePolicyRepoError::Db(e))
+            | WorkerError::Profile(ProfileError::Db(e))
+            | WorkerError::Audience(AudienceError::Db(e))
+            | WorkerError::Db(e) => e,
+            _ => return false,
+        };
+        db.as_database_error()
+            .and_then(|e| e.code())
+            .is_some_and(|code| code.starts_with("22"))
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -58,7 +75,6 @@ pub struct Pipeline {
     pub merge_policies: Arc<dyn MergePolicyRepo>,
     pub profiles: Arc<dyn ProfileRepo>,
     pub audiences: Arc<dyn AudienceRepo>,
-    pub journeys: Arc<dyn JourneyRepo>,
 }
 
 impl Pipeline {
@@ -69,6 +85,16 @@ impl Pipeline {
     /// forever. `Err` means an infrastructure failure; the caller should
     /// leave the offset uncommitted so the event is redelivered.
     pub async fn process(&self, envelope: &EventEnvelope) -> Result<Outcome, WorkerError> {
+        match self.try_process(envelope).await {
+            Err(e) if e.is_bad_data() => {
+                self.reject(envelope, format!("cannot be stored: {e}"))
+                    .await
+            }
+            result => result,
+        }
+    }
+
+    async fn try_process(&self, envelope: &EventEnvelope) -> Result<Outcome, WorkerError> {
         if self.carries_erased_identity(envelope).await? {
             return Ok(Outcome::Suppressed);
         }
@@ -226,37 +252,9 @@ impl Pipeline {
         // reach here without a profile row existing yet, so this checks
         // rather than assumes.
         if let Some(profile) = self.profiles.get(profile_id).await? {
-            let changes = self
-                .audiences
+            self.audiences
                 .evaluate_and_sync_membership(envelope.tenant_id.0, profile_id, &profile.mixins)
                 .await?;
-
-            // Trigger wiring: a journey whose Trigger::AudienceEntered
-            // matches an audience this profile just entered gets a new
-            // run started for it. Reuses the MembershipChange list the
-            // audience engine already computed above.
-            for change in changes {
-                if change.kind != MembershipKind::Entered {
-                    continue;
-                }
-                let journeys = self
-                    .journeys
-                    .find_by_audience_trigger(envelope.tenant_id.0, change.audience_id)
-                    .await?;
-                for journey in journeys {
-                    self.journeys.start_run(journey.id, profile_id).await?;
-                }
-            }
-
-            // Event-triggered journeys: start a run when the ingested event
-            // type matches an active journey's Trigger::Event.
-            let event_journeys = self
-                .journeys
-                .find_by_event_trigger(envelope.tenant_id.0, &envelope.event_type)
-                .await?;
-            for journey in event_journeys {
-                self.journeys.start_run(journey.id, profile_id).await?;
-            }
         }
 
         Ok(Outcome::Accepted { profile_id })

@@ -34,17 +34,16 @@ flowchart TD
         MixinVal["mixins:<br/>validate profile_updates"]
         ProfileProj["profile:<br/>apply fields, write provenance"]
         AudienceEval["audiences:<br/>real-time membership evaluation"]
-        JourneyTrigger["journeys:<br/>start AudienceEntered-triggered runs"]
     end
 
-    Postgres[("Postgres<br/>events, profiles, identity_nodes,<br/>identity_audit, audiences,<br/>consent_events, policies,<br/>journey_runs, messages_sent, ...")]
+    Postgres[("Postgres<br/>events, profiles, identity_nodes,<br/>identity_audit, audiences,<br/>consent_events, policies,<br/>outreach_outbox, ...")]
 
     subgraph Activate
         Governance["governance:<br/>label policy + consent check<br/>per profile"]
         Webhook["connectors: webhook<br/>(one real transport)"]
         ReverseETL["PyReverseETL bulk sync<br/>(consent checked, label policy NOT re-run)"]
-        JourneyWorker["pch-journeys-worker<br/>poller: advances due runs,<br/>survives restart mid-Wait"]
-        Channel["channels: webhook<br/>(only real transport)"]
+        Notices["worker: signed notices<br/>events, audiences, merges, erasures"]
+        Outreach["PyOutreach<br/>(separate service)<br/>journeys and messages"]
     end
 
     UI["ui/ (Next.js)<br/>Server Components only<br/>no browser calls to pch-api"]
@@ -59,12 +58,11 @@ flowchart TD
     Kafka --> SchemaVal --> Identity --> MergePolicy --> MixinVal --> ProfileProj
     ProfileProj --> Postgres
     ProfileProj --> AudienceEval --> Postgres
-    AudienceEval --> JourneyTrigger --> Postgres
 
     Postgres --> Governance --> Webhook
     Postgres --> Governance --> ReverseETL
-    Postgres --> JourneyWorker --> Channel
-    Channel --> Postgres
+    Postgres --> Notices --> Outreach
+    Outreach -->|profile and consent lookups| QueryEP
 
     Postgres --> QueryEP --> UI
 
@@ -82,32 +80,12 @@ cross-reference `docs/ARCHITECTURE.md`'s "What's explicitly NOT built yet" secti
 is no authentication anywhere on the `pch-api` box, and `tenant_id` isolation is enforced only by
 application-level query filtering, not a database or gateway-level boundary — see `SECURITY.md`.
 
-## Journey durability (Phase 5, verified by restart test)
-
-```mermaid
-sequenceDiagram
-    participant W as pch-worker
-    participant DB as Postgres (journey_runs)
-    participant JW as pch-journeys-worker (poller)
-    participant Ch as Webhook listener
-
-    W->>DB: Audience membership Entered -> start run (Wait node, wake_at=T+5m)
-    Note over JW: process killed mid-Wait (verified in Phase 5 testing)
-    JW->>DB: poll for due runs (wake_at <= now)
-    DB-->>JW: this run is due
-    JW->>DB: advance to Action node (reservation insert, ON CONFLICT DO NOTHING)
-    JW->>Ch: POST rendered template
-    Ch-->>JW: 200 OK
-    JW->>DB: record messages_sent, advance to Split/End
-    Note over DB: event log shows waited/action_sent exactly once each,<br/>even across the restart
-```
-
 ## What these diagrams do not show
 
 - Auth/authz (there isn't any — see `SECURITY.md`)
 - Multi-tenant isolation boundaries (none exist beyond a `tenant_id` column filter)
 - The governance policy simulator (`POST /policy-simulate`), which reuses the same evaluation code
   as real activation but never touches `Postgres` state — see `docs/ARCHITECTURE.md` Phase 4
-- Any of the "not built" systems (decisioning, AI agents, real SMS/email/push channels, a CLI) —
+- Any of the "not built" systems (decisioning, AI agents, a CLI) —
   they're absent from these diagrams because there is no code to diagram, not because they were
   cut for space

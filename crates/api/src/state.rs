@@ -2,18 +2,15 @@ use sqlx::PgPool;
 use std::sync::Arc;
 
 use pch_audiences::PgAudienceRepo;
-use pch_channels::PgChannelRepo;
 use pch_connectors::{HubspotConnector, KlaviyoConnector, PgConnectorRepo, WebhookConnector};
 use pch_events::EventProducer;
 use pch_governance::PgGovernanceRepo;
 use pch_identity::PgIdentityRepo;
-use pch_journeys::PgJourneyRepo;
 use pch_merge_policy::PgMergePolicyRepo;
 use pch_mixins::PgMixinRepo;
 use pch_namespaces::PgNamespaceRepo;
 use pch_profile::PgProfileRepo;
 use pch_schema_registry::PgSchemaRepo;
-use pch_templates::PgTemplateRepo;
 
 use crate::auth::ApiKeyAuth;
 use crate::http_source::HttpWriteKeys;
@@ -40,10 +37,6 @@ pub struct AppState {
     pub webhook: Arc<WebhookConnector>,
     pub hubspot: Arc<HubspotConnector>,
     pub klaviyo: Arc<KlaviyoConnector>,
-    pub channels: Arc<PgChannelRepo>,
-    pub templates: Arc<PgTemplateRepo>,
-    /// Implements both `JourneyRepo` and `ContactPolicyRepo`.
-    pub journeys: Arc<PgJourneyRepo>,
     /// Optional single-key API gate. Disabled when `PYCUSTOMERHUB_API_KEY` is unset.
     pub auth: ApiKeyAuth,
     /// Write-key -> tenant mapping for `/v1/*` tracking endpoints. These

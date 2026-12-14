@@ -1194,19 +1194,16 @@ dependencies = [
  "hex",
  "hmac",
  "pch-audiences",
- "pch-channels",
  "pch-connectors",
  "pch-core",
  "pch-events",
  "pch-governance",
  "pch-identity",
- "pch-journeys",
  "pch-merge-policy",
  "pch-mixins",
  "pch-namespaces",
  "pch-profile",
  "pch-schema-registry",
- "pch-templates",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -1227,22 +1224,6 @@ dependencies = [
  "async-recursion",
  "async-trait",
  "chrono",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror 1.0.69",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "pch-channels"
-version = "0.8.0"
-dependencies = [
- "async-trait",
- "chrono",
- "pch-net-guard",
- "reqwest",
  "serde",
  "serde_json",
  "sqlx",
@@ -1324,40 +1305,6 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "uuid",
-]
-
-[[package]]
-name = "pch-journeys"
-version = "0.8.0"
-dependencies = [
- "async-trait",
- "chrono",
- "pch-audiences",
- "pch-channels",
- "pch-governance",
- "pch-profile",
- "pch-templates",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror 1.0.69",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "pch-journeys-worker"
-version = "0.8.0"
-dependencies = [
- "anyhow",
- "pch-channels",
- "pch-journeys",
- "pch-profile",
- "pch-templates",
- "sqlx",
- "tokio",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -1444,36 +1391,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "pch-templates"
-version = "0.8.0"
-dependencies = [
- "async-trait",
- "chrono",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror 1.0.69",
- "tokio",
- "uuid",
-]
-
-[[package]]
 name = "pch-worker"
 version = "0.8.0"
 dependencies = [
  "anyhow",
  "chrono",
  "pch-audiences",
- "pch-channels",
+ "pch-connectors",
  "pch-core",
  "pch-events",
  "pch-identity",
- "pch-journeys",
  "pch-merge-policy",
  "pch-mixins",
  "pch-profile",
  "pch-schema-registry",
- "pch-templates",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",

@@ -17,8 +17,7 @@ pub const TARGETS: &[(&str, &str, &str)] = &[
     ("events", "events", "occurred_at"),
     ("dead_letter_events", "dead_letter_events", "created_at"),
     ("activation_log", "activation_log", "created_at"),
-    ("messages_sent", "messages_sent", "created_at"),
-    ("journey_run_events", "journey_run_events", "created_at"),
+    ("outreach_outbox", "outreach_outbox", "created_at"),
     (
         "audience_membership_events",
         "audience_membership_events",
@@ -209,7 +208,7 @@ mod tests {
         let ok = plan(
             r#"{"schema":"retention-plan.v1","repository":"PyCustomerHub","items":[
                 {"target":"events","action":"DELETE","cutoff":"2026-01-01T00:00:00.5Z"},
-                {"target":"messages_sent","action":"REVIEW","reason":"no_matching_rule"}]}"#,
+                {"target":"activation_log","action":"REVIEW","reason":"no_matching_rule"}]}"#,
         );
         assert_eq!(validate(&ok), Ok(()));
     }
