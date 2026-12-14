@@ -89,8 +89,8 @@ Verified end to end: a `Deny(PII, ADVERTISING)` policy blocked a profile carryin
 The journey engine, message templates, channels and contact policies built here were temporary and have been removed. [PyOutreach](PYOUTREACH.md) is the only journey engine, so that one customer is never messaged by two. What stays is this side of the boundary:
 
 - **Consent decisions** (`POST /consent/decisions`) — the same gate every activation passes, asked before each message.
-- **Notices** — triggers on `events`, `audience_membership_events` and `identity_audit` write to `outreach_outbox` in the transaction that makes the change, so a crash cannot lose one. `crates/worker/src/outreach.rs` signs and sends them, retries, and deletes them once accepted.
-- **`pyoutreach_audience_changes`** — the view PyReverseETL reads to sync audiences incrementally instead.
+- **Notices** — triggers on `events` and `identity_audit` (and erasure in `dsr.rs`) write to `outreach_outbox` in the transaction that makes the change, so a crash cannot lose one. `crates/worker/src/outreach.rs` signs and sends them, retries, and deletes them once accepted.
+- **`pyoutreach_audience_changes`** — the view PyReverseETL reads to sync audiences to PyOutreach incrementally. It is the only route for audiences: migration `0025` removed the audience notice trigger.
 
 ## What's built (Collect & Activate infrastructure: client SDKs, edge ingestion, PyReverseETL)
 
@@ -115,7 +115,7 @@ Minimal dev mode only: Postgres + Redpanda via `docker-compose.yml`, `api` and `
 This is deliberate, not an oversight — the product spec's own guidance is to get the foundation right before layering anything on top of it:
 
 - **Sequence audience conditions** (`A THEN B THEN NOT C`) — attribute/event/AND/OR/NOT are done (Phase 3); ordered time-aware chains are a different evaluation model
-- **Streaming membership as Kafka events** — membership changes land in Postgres and go to PyOutreach, but are not republished as `customer.entered_audience`/`customer.exited_audience` events
+- **Streaming membership as Kafka events** — membership changes land in Postgres and reach PyOutreach through PyReverseETL, but are not republished as `customer.entered_audience`/`customer.exited_audience` events
 - **Connectors beyond webhook/HubSpot/Klaviyo** — no Salesforce, Braze, Shopify, GA4, Snowflake, BigQuery, ad platforms, or any source connector beyond the HTTP API
 - **Schema field labels aren't enforced** — only mixin field labels feed policy evaluation; a schema's own `labels` are stored, not acted on
 - **Policy engine has no exceptions, inheritance, or versioning** — a flat `(label, action, effect, priority)` deny-list only

@@ -1,6 +1,7 @@
-//! Tells PyOutreach about resolved events, audience changes, merges and
-//! erasures. Triggers queue each notice in `outreach_outbox` (migration
-//! 0024); this sends and deletes them. See docs/PYOUTREACH.md.
+//! Tells PyOutreach about resolved events, merges and erasures. Triggers
+//! queue each notice in `outreach_outbox` (migration 0024); this sends and
+//! deletes them. Audience changes are not sent here: PyReverseETL carries
+//! them (migration 0025). See docs/PYOUTREACH.md.
 //!
 //! A notice can arrive twice, if the answer is lost. PyOutreach ignores the
 //! second one.
@@ -240,12 +241,16 @@ mod tests {
 
         set_enabled(&pool, true).await.unwrap();
         change().await;
-        assert_eq!(waiting().await, 3, "a split is not a notice");
+        assert_eq!(
+            waiting().await,
+            2,
+            "a split is not a notice, and audience changes go through PyReverseETL"
+        );
 
         // The first is asked to wait, the second refused for good.
-        let (url, got) = receiver(vec![503, 422, 200]);
+        let (url, got) = receiver(vec![503, 422]);
         let outreach = Outreach::new(&url, "secret".into()).unwrap();
-        assert_eq!(outreach.send_due(&pool).await.unwrap(), 3);
+        assert_eq!(outreach.send_due(&pool).await.unwrap(), 2);
         assert_eq!(
             outreach.send_due(&pool).await.unwrap(),
             0,
@@ -260,9 +265,8 @@ mod tests {
         assert_eq!(bodies[0]["profile_id"], profile.to_string());
         assert_eq!(bodies[0]["event"]["data"]["total"], 5);
         assert!(!bodies[0].to_string().contains("private"));
-        assert_eq!(bodies[1]["type"], "audience.entered");
-        assert_eq!(bodies[1]["audience_id"], audience.to_string());
-        assert_eq!(bodies[2]["merged_profile_id"], old.to_string());
+        assert_eq!(bodies[1]["type"], "profile.merged");
+        assert_eq!(bodies[1]["merged_profile_id"], old.to_string());
         for (head, body) in &first {
             let expected = webhook_signature(
                 "secret",
